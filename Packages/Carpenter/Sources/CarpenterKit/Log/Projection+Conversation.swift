@@ -195,3 +195,14 @@ extension Projection {
         )
     }
 }
+
+extension Projection {
+    public func payloads(
+        of type: PayloadType, in room: RoomID, outOfRoom out: Set<EntryHash> = [],
+        opening: (RenderedEntry) -> Payload?
+    ) -> [(entry: RenderedEntry, payload: Payload)] {
+        entries(in: room)
+            .filter { $0.type == type && draws($0, notIn: out) }
+            .compactMap { entry in opening(entry).map { (entry: entry, payload: $0) } }
+    }
+}

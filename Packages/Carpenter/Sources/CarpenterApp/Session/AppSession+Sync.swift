@@ -586,7 +586,7 @@ extension AppSession {
     }
 
     private func oweAgain(whatDecidesWhoIsInAmong entries: Set<EntryHash>, to person: ParticipantID) {
-        let deciding = entries.filter { projection.type(of: $0).map(PayloadType.decidesWhoIsIn.contains) ?? false }
+        let deciding = entries.filter { projection.type(of: $0).map(\.isOwedAgainWhenAPacketExpires) ?? false }
         guard !deciding.isEmpty else { return }
         persisted.entriesOwed[person, default: []].formUnion(deciding)
     }

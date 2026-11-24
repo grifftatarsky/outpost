@@ -99,8 +99,10 @@ public struct SecureEnclaveKeys: HardwareKeys {
         ]
         if !reason.isEmpty {
             let context = LAContext()
+            #if !os(watchOS)
             context.localizedReason = reason
             if id.purpose == .biometrics { context.localizedFallbackTitle = "" }
+            #endif
             query[kSecUseAuthenticationContext as String] = context
         }
         var item: CFTypeRef?

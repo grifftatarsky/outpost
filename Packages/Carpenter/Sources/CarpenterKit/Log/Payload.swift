@@ -73,6 +73,10 @@ public struct PayloadType: Hashable, Sendable, Codable, RawRepresentable {
         .departure, .epochChange,
     ]
 
+    public var isOwedAgainWhenAPacketExpires: Bool {
+        Self.decidesWhoIsIn.contains(self) || !Self.allKnown.contains(self)
+    }
+
     var canonicalBytes: Data {
         withUnsafeBytes(of: rawValue.bigEndian) { Data($0) }
     }
