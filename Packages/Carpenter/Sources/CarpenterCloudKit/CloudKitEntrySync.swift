@@ -89,6 +89,10 @@ public actor CloudKitEntrySync: EntrySync, AccountRegistry {
 
     private static let subscriptionID = PushChannel.deviceFeed.subscriptionID
 
+    static func subscriptionsToSweep(from standing: [CKSubscription.ID]) -> [CKSubscription.ID] {
+        standing.filter { $0 != subscriptionID && PushChannel.of(subscriptionID: $0) != nil }
+    }
+
     private func reportSubscription() async {
         do {
             let all = try await container.privateCloudDatabase.allSubscriptions()
@@ -112,16 +116,16 @@ public actor CloudKitEntrySync: EntrySync, AccountRegistry {
         let subscription = PushChannel.deviceFeed.subscription()
 
         do {
-            let stale = ((try? await container.privateCloudDatabase.allSubscriptions()) ?? [])
+            let standing = ((try? await container.privateCloudDatabase.allSubscriptions()) ?? [])
                 .map(\.subscriptionID)
-                .filter { $0 != Self.subscriptionID }
+            let stale = Self.subscriptionsToSweep(from: standing)
 
             _ = try await container.privateCloudDatabase.modifySubscriptions(
                 saving: [subscription], deleting: stale)
 
             if !stale.isEmpty {
                 Diagnostics.sync.notice(
-                    "device sync: removed \(stale.count, privacy: .public) silent subscription(s)")
+                    "device sync: removed \(stale.count, privacy: .public) stale subscription(s) of its own")
             }
             Diagnostics.sync.notice("device sync: subscribed for priority pushes")
             return Self.subscriptionID
