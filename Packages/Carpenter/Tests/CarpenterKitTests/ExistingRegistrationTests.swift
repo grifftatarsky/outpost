@@ -92,6 +92,76 @@ struct ExistingRegistrationTests {
         #expect(app.state == .needsIdentity, "once iCloud answered, the fresh start never came")
     }
 
+    @Test("An account that gains a member while this device is still being offered one stops offering")
+    func askingAgainFindsTheMemberMadeElsewhere() async {
+        let keychain = InMemoryKeychainStore()
+        let registry = StubAccountRegistry(.empty, .occupied)
+        let app = session(keychain, registry: registry)
+        await app.load()
+        await app.settleRegistration(attempts: 2)
+        #expect(app.state == .needsIdentity)
+
+        await app.settleRegistration(attempts: 2)
+        #expect(registry.asked == 1, "settling twice is not how the account gets asked again")
+
+        await app.recheckRegistration(attempts: 2)
+
+        #expect(app.state == .awaitingApproval, "a rival member was still on offer")
+        #expect(app.enrolment == nil)
+        #expect(app.thisDeviceID != nil, "the device has nothing to ask approval for")
+        #expect(
+            (try? await IdentityStore(keychain: keychain).loadIdentity()) == nil,
+            "a member was made on the way to asking")
+    }
+
+    @Test("An account that is still empty when asked again still offers a member")
+    func askingAgainOnAnEmptyAccountChangesNothing() async throws {
+        let registry = StubAccountRegistry(.empty)
+        let app = session(registry: registry)
+        await app.load()
+        await app.settleRegistration(attempts: 2)
+
+        await app.recheckRegistration(attempts: 2)
+
+        #expect(registry.asked == 2)
+        #expect(app.state == .needsIdentity)
+        try await app.createIdentity(displayName: "Griff")
+        #expect(app.enrolment != nil)
+    }
+
+    @Test("An account that cannot be reached when asked again stops offering until it answers")
+    func askingAgainOfflineStalls() async {
+        let app = session(registry: StubAccountRegistry(.empty, .offline, .empty))
+        await app.load()
+        await app.settleRegistration(attempts: 2)
+
+        await app.recheckRegistration(attempts: 2)
+        #expect(app.state == .registrationStalled(.accountOffline))
+
+        await app.retryRegistration()
+        #expect(app.state == .needsIdentity)
+    }
+
+    @Test("Asking again does nothing for a device that is not being offered a member")
+    func askingAgainOnlyActsOnAnOffer() async throws {
+        let registry = StubAccountRegistry(.occupied)
+        let waiting = session(registry: registry)
+        await waiting.load()
+        await waiting.settleRegistration(attempts: 2)
+        let asked = registry.asked
+
+        await waiting.recheckRegistration(attempts: 2)
+        #expect(waiting.state == .awaitingApproval)
+        #expect(registry.asked == asked)
+
+        let member = TestSession.make()
+        await member.load()
+        try await member.createIdentity(displayName: "Griff")
+        let before = member.state
+        await member.recheckRegistration(attempts: 2)
+        #expect(member.state == before)
+    }
+
     @Test("A signed-out or restricted account stops with its own reason, and offers nobody a member")
     func signedOutAndRestrictedSayWhy() async {
         for (answer, stall) in [(AccountOccupancy.signedOut, RegistrationStall.signedOut), (.restricted, .restricted)] {

@@ -207,6 +207,12 @@ extension AppSession {
         await settleRegistration()
     }
 
+    public func recheckRegistration(attempts: Int = 20) async {
+        guard state == .needsIdentity, accountRegistry != nil else { return }
+        state = .checkingForRegistration
+        await settleRegistration(attempts: attempts)
+    }
+
     @discardableResult
     public func recheckForSyncedIdentity() async -> Bool {
         guard isWaitingForAnIdentity else { return false }
