@@ -19,6 +19,7 @@ public actor InMemoryEntrySync: EntrySync {
         private var handedOver: [String: [String: Date]] = [:]
         private var sendsToFail: [(storing: Int, silently: Bool)] = []
         private var refreshesToFail = 0
+        private var startsToFail = 0
 
         private let announces: Bool
         private let clock: (any Clock)?
@@ -37,7 +38,9 @@ public actor InMemoryEntrySync: EntrySync {
 
         public func failNextRefresh() { refreshesToFail += 1 }
 
-        public var failuresPending: Int { sendsToFail.count + refreshesToFail }
+        public func failNextStart() { startsToFail += 1 }
+
+        public var failuresPending: Int { sendsToFail.count + refreshesToFail + startsToFail }
 
         public func bytesWritten(by device: DeviceID) -> Int { written[device, default: 0] }
 
@@ -96,7 +99,11 @@ public actor InMemoryEntrySync: EntrySync {
             (created[key], modified[key])
         }
 
-        func join(_ id: UUID, _ member: InMemoryEntrySync) {
+        func join(_ id: UUID, _ member: InMemoryEntrySync) throws {
+            if startsToFail > 0 {
+                startsToFail -= 1
+                throw Refused()
+            }
             members.removeAll { $0.id == id }
             members.append((id, member))
         }
@@ -186,7 +193,7 @@ public actor InMemoryEntrySync: EntrySync {
     }
 
     public func start() async throws {
-        await relay.join(id, self)
+        try await relay.join(id, self)
     }
 
     public func onIncoming(_ handler: @escaping @Sendable (SiblingRecord) async -> Void) async {

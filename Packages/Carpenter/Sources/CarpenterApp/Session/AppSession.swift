@@ -78,6 +78,7 @@ public final class AppSession {
     var declinedDeviceRequests: [DeviceID: Date] = [:]
     var deviceRequestsStoredAt: [DeviceID: Date] = [:]
     public internal(set) var askedForApproval: Bool?
+    public internal(set) var deviceFeedStarted = false
 
     public var thisDeviceID: DeviceID? { enrolment?.device.id ?? pendingDevice?.id }
 

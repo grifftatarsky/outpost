@@ -8,6 +8,7 @@ import os
 extension AppSession {
     public func syncDevices(through engine: any EntrySync) {
         deviceSync = engine
+        deviceFeedStarted = false
         incomingTask?.cancel()
 
         incomingTask = Task { [weak self] in
@@ -19,6 +20,7 @@ extension AppSession {
                     "device sync failed to start: \(String(describing: error), privacy: .public)")
                 return
             }
+            if !Task.isCancelled { self.deviceFeedStarted = true }
 
             await engine.onIncoming { [weak self] record in
                 await self?.take(record)
