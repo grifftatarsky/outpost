@@ -7,8 +7,7 @@ import os
 
 extension CloudKitMailbox {
     @discardableResult
-    public func subscribeForInbox() async -> [CKSubscription.ID] {
-        let wanted = [PushChannel.inbox, PushChannel.ring]
+    public func subscribeForInbox(_ wanted: [PushChannel] = [.inbox, .ring]) async -> [CKSubscription.ID] {
         do {
             try await seedRecordTypes()
         } catch {
