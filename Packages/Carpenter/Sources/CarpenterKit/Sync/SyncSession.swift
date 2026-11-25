@@ -287,7 +287,7 @@ public struct SyncSession: Sendable {
         var cutShort: Set<ParticipantID> = []
         var lastError: (any Error)?
 
-        for peer in peers {
+        for peer in peers where pairs.hints[peer.them] != nil {
             var theirs = weighed
             if entries.contains(where: { withheld($0, peer.them) }) {
                 theirs = weighed.filter { !withheld($0.entry, peer.them) }
