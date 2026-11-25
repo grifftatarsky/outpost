@@ -99,6 +99,8 @@ public struct SyncReport: Hashable, Sendable {
 
     public var bellsRung: Int = 0
 
+    public var skipped: Set<ParticipantID> = []
+
     public struct ReceivedGrant: Hashable, Sendable {
         public let grant: EpochGrant
         public let storedAt: Date
@@ -154,6 +156,7 @@ public struct SyncReport: Hashable, Sendable {
         merged.refusals.append(contentsOf: other.refusals)
         merged.forksFound += other.forksFound
         merged.bellsRung += other.bellsRung
+        merged.skipped.formUnion(other.skipped)
         merged.integrated.append(contentsOf: other.integrated)
         merged.readableFrom.merge(other.readableFrom, uniquingKeysWith: min)
         merged.written.append(contentsOf: other.written)
@@ -287,7 +290,11 @@ public struct SyncSession: Sendable {
         var cutShort: Set<ParticipantID> = []
         var lastError: (any Error)?
 
-        for peer in peers where pairs.hints[peer.them] != nil {
+        for peer in peers {
+            guard pairs.hints[peer.them] != nil else {
+                report.skipped.insert(peer.them)
+                continue
+            }
             var theirs = weighed
             if entries.contains(where: { withheld($0, peer.them) }) {
                 theirs = weighed.filter { !withheld($0.entry, peer.them) }

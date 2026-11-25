@@ -192,7 +192,7 @@ extension AppSession {
             issuedGrants.formUnion(carried)
             grantsCarried[wrote.packet] = carried
         }
-        if report.packetsWritten > 0, report.sendFailure == nil {
+        if report.packetsWritten > 0, report.sendFailure == nil, report.skipped.isEmpty {
             roomsWithUnsentMessages.subtract(ringingRooms)
             unsentWallPosts.subtract(sending.filter { $0.room == nil }.map(\.hash))
             wallsWrittenOn.removeAll()
