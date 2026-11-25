@@ -49,7 +49,7 @@ extension CloudKitMailbox {
                 guard record.recordType == AttachmentRecord.type, let asset = record[AttachmentWire.blob] as? CKAsset,
                     let url = asset.fileURL
                 else { continue }
-                return try Data(contentsOf: url)
+                return try Self.sealedCopy(at: url)
             } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
                 continue
             }
@@ -102,5 +102,17 @@ extension CloudKitMailbox {
 
     public func delete(copies: Set<PhotoCopyName>, in pairs: Pairs) async throws {
         try await remove(Set(copies.map(\.recordName)))
+    }
+
+    static let largestSealedCopy = SealedAttachment.partPlaintextBytes + 1024 * 1024
+
+    static func sealedCopy(at url: URL) throws -> Data {
+        let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+        guard size <= largestSealedCopy else {
+            Diagnostics.sync.error(
+                "mailbox: a sealed copy of \(size, privacy: .public) bytes is larger than any this app sends; not read")
+            throw AttachmentError.tooLarge
+        }
+        return try Data(contentsOf: url)
     }
 }
