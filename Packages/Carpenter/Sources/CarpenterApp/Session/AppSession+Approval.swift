@@ -21,6 +21,15 @@ extension AppSession {
             "approval: a new device asked to join (\(request.code, privacy: .public))")
     }
 
+    func dropAnsweredRequests() {
+        guard let enrolment, let registry = replica.registry(for: enrolment.identity.id) else { return }
+        let before = deviceRequests.count
+        deviceRequests.removeAll { registry.standing(of: $0.device) != nil }
+        if deviceRequests.count != before {
+            Diagnostics.identity.notice("approval: another of this member's devices answered a request shown here")
+        }
+    }
+
     public func approveDevice(_ request: DeviceRequest) async throws {
         guard let enrolment, let deviceSync else { throw AppSessionError.noIdentity }
         let certificate = try DeviceCertificate.issue(

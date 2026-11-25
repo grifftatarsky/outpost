@@ -317,6 +317,7 @@ extension AppSession {
             Diagnostics.sync.error(
                 "device sync refresh failed: \(String(describing: error), privacy: .public)")
         }
+        dropAnsweredRequests()
     }
 
     private func siblingRecipients(for kind: SiblingRecord.Kind, among active: [DeviceID]) -> [DeviceRecipient] {
