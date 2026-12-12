@@ -271,7 +271,6 @@ extension AppSession {
             guard try await store.syncedRecovery() == nil else { throw KeychainRecoveryFailure.alreadyKept }
         }
         try await store.keepUnsaved(recovery)
-        if joinsThroughKeychain { try await store.keepSynced(.open(recovery)) }
         try await store.save(identity)
         let enrolled = try await store.enrol(founding: true)
         enrolment = enrolled
@@ -283,6 +282,7 @@ extension AppSession {
         try replica.admit(founding, storedAt: authorityNow())
         recordAuthority()
         try await store.keepCertificate(founding)
+        if joinsThroughKeychain { try await store.keepSynced(.open(recovery)) }
 
         try await setDisplayName(displayName)
     }

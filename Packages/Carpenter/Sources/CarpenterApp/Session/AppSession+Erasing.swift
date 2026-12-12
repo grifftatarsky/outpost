@@ -16,6 +16,10 @@ public struct KeptSetting: Hashable, Sendable {
 
 extension AppSession {
     public func eraseWhatThisPhoneKeeps() async {
+        await eraseWhatThisPhoneKeeps(removed: false)
+    }
+
+    func eraseWhatThisPhoneKeeps(removed: Bool) async {
         incomingTask?.cancel()
         incomingTask = nil
         deviceSync = nil
@@ -25,6 +29,11 @@ extension AppSession {
         } catch {
             Diagnostics.identity.error(
                 "erase: the keychain would not empty (\(String(describing: error), privacy: .public))")
+        }
+        if removed {
+            await persistOrReport("the mark that this device was removed") {
+                try await IdentityStore(keychain: storage.keychain).markRemoved()
+            }
         }
         await eraseFiles()
         for setting in storage.settings {

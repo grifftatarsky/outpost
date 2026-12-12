@@ -365,7 +365,9 @@ extension AppSession {
     public func copyForOwnDevices() async -> OwnDeviceCopy {
         guard deviceSync != nil, enrolment != nil, !isHeldByICloud else { return .notStored }
         guard await ownDevicesCanCollectWhatThisOneHolds() else { return .notStored }
-        return mailedOwnDevices ? .stored : .noOtherDevice
+        if mailedOwnDevices { return .stored }
+        let unseen = devices.contains { !$0.isCurrent && $0.revokedAt == nil && !persisted.siblingMail.hasSeen($0.id) }
+        return unseen ? .notStored : .noOtherDevice
     }
 
     private func publishOwnEntries() async -> Bool {
@@ -467,7 +469,7 @@ extension AppSession {
                 persisted.siblingMail.commit(
                     plan, stateWritten: drafts.contains { $0.kind == .state } ? digest : nil,
                     catchUpsWritten: catchUpsWritten)
-                stored = true
+                stored = catchUpsWritten
             } catch {
                 stored = false
                 Diagnostics.sync.error(

@@ -187,6 +187,8 @@ public struct SiblingMail: Hashable, Sendable, Codable {
     private(set) var takenAbove: [DeviceID: Set<Int>] = [:]
     private(set) var catchUps: [DeviceID: Sent] = [:]
     private(set) var siblings: [DeviceID: Seen] = [:]
+
+    public func hasSeen(_ device: DeviceID) -> Bool { siblings[device] != nil }
     public private(set) var lastState: Data?
     private(set) var forwards: [ForwardedGrant] = []
     private(set) var sharedPeople: Set<ParticipantID> = []

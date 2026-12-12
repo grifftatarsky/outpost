@@ -33,12 +33,14 @@ extension AppSession {
             guard let found = try await store.syncedRecovery() else { return false }
             kept = found
         } catch {
+            guard enrolment == nil else { return true }
             state = .awaitingKeychain
             await prepareToJoin(store)
             Diagnostics.identity.error(
                 "keychain: what iCloud Keychain brought would not read; waiting rather than making a member (\(String(describing: error), privacy: .public))")
             return true
         }
+        guard enrolment == nil else { return true }
         guard !kept.isLocked else {
             state = .needsPassphrase
             await prepareToJoin(store)
@@ -48,6 +50,7 @@ extension AppSession {
         do {
             try await join(as: try kept.secret(), store)
         } catch {
+            guard enrolment == nil else { return true }
             state = .awaitingKeychain
             await prepareToJoin(store)
             Diagnostics.identity.error(

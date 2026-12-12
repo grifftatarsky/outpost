@@ -225,6 +225,8 @@ struct ANewDeviceOnTheAccountTests {
         try await g["alice"].revoke(removed)
         try await g.settle()
         #expect(g["laptop"].state == .removed)
+        #expect(g["laptop"].thisDeviceID != nil && g["laptop"].thisDeviceID != removed, "a removed device has no key to come back with")
+        #expect(try await IdentityStore(keychain: g.find("laptop").keychain).wasRemoved())
         await g.relaunch("laptop")
         g["laptop"].joinsThroughKeychain = true
         await g["laptop"].load()
