@@ -10,6 +10,10 @@ public struct SyncedRecovery: Hashable, Sendable, Codable {
 
     static let codeBytes = 15
 
+    static let saltBytes = 32
+
+    static let sealOverhead = 28
+
     static let roundsAccepted = 100_000...5_000_000
 
     public enum Failure: Error, Equatable, Sendable {
@@ -64,7 +68,7 @@ public struct SyncedRecovery: Hashable, Sendable, Codable {
     ) throws -> (kept: SyncedRecovery, backupCodes: [String]) {
         guard isAcceptable(passphrase), roundsAccepted.contains(rounds) else { throw Failure.notAcceptable }
         let recoveryKey = secret.publicKey
-        let salt = randomBytes(32)
+        let salt = randomBytes(saltBytes)
         let lock = Lock(
             salt: salt, rounds: rounds,
             sealed: try seal(
@@ -74,7 +78,7 @@ public struct SyncedRecovery: Hashable, Sendable, Codable {
         var codes: [Lock] = []
         for _ in 0..<codeCount {
             let code = randomBytes(codeBytes)
-            let codeSalt = randomBytes(32)
+            let codeSalt = randomBytes(saltBytes)
             written.append(Self.written(code))
             codes.append(
                 Lock(
@@ -95,6 +99,7 @@ public struct SyncedRecovery: Hashable, Sendable, Codable {
             (read.plain == nil) != (read.passphrase == nil),
             read.passphrase.map({ Self.roundsAccepted.contains($0.rounds) }) ?? true,
             read.codes.count <= Self.codeCount,
+            ([read.passphrase].compactMap { $0 } + read.codes).allSatisfy(Self.isWellFormed),
             (try? Curve25519.Signing.PublicKey(rawRepresentation: read.recoveryKey)) != nil
         else { throw Failure.damaged }
         if let plain = read.plain {
@@ -103,6 +108,10 @@ public struct SyncedRecovery: Hashable, Sendable, Codable {
             }
         }
         self = read
+    }
+
+    private static func isWellFormed(_ lock: Lock) -> Bool {
+        lock.salt.count == saltBytes && lock.sealed.count == RecoverySecret.byteCount + sealOverhead
     }
 
     public func written() throws -> Data {
@@ -119,7 +128,7 @@ public struct SyncedRecovery: Hashable, Sendable, Codable {
     public func secret(with unlock: Unlock) throws -> RecoverySecret {
         switch unlock {
         case .passphrase(let passphrase):
-            guard let lock = self.passphrase else { throw Failure.wrongPassphrase }
+            guard let lock = self.passphrase, !Self.normalized(passphrase).isEmpty else { throw Failure.wrongPassphrase }
             let key = Self.passphraseKey(passphrase, salt: lock.salt, rounds: lock.rounds)
             guard let secret = Self.opened(lock, under: key, as: "passphrase", for: recoveryKey) else {
                 throw Failure.wrongPassphrase

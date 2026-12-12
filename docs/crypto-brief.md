@@ -1441,6 +1441,15 @@ device signed in to the Apple Account adds itself, with no other device approvin
 - *A removed device* does not add itself again when the app opens. Somebody has to ask it to, and
   with a passphrase set that takes the passphrase.
 
+- *A swapped item* adds nobody. Before a device joins, it reads the account's device feed and looks
+  for a founding certificate that opens and verifies under the identity the kept secret makes. The
+  feed is in the member's private iCloud database, so somebody who can write the Keychain but not
+  that database cannot make a new device join an identity of theirs. With no such certificate, or
+  with the feed unreadable, the device waits and makes no member; an item it cannot read is left as
+  it is (`aSwappedItemAddsNobody`, `waitsWhileTheAccountCannotBeRead`,
+  `anItemOnAnEmptyAccountIsLeftAlone`). Somebody who can write both is the Apple Account, and is
+  not stopped.
+
 **What this gives up, for an app that asks for it.** "No device holds it" stops being true: with no
 passphrase, any device signed in to the Apple Account can read the secret and so add itself, restore
 over every other device, or sign as the member. That is the exposure the identity was moved out of

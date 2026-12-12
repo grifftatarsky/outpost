@@ -187,6 +187,8 @@ public actor InMemoryEntrySync: EntrySync {
 
     public func cut() { isCut = true }
 
+    public func mend() { isCut = false }
+
     public init(relay: Relay, as reader: String? = nil) {
         self.relay = relay
         self.reader = reader

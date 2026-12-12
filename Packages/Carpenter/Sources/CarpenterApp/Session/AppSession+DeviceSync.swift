@@ -36,7 +36,7 @@ extension AppSession {
     }
 
     func requestApproval(through engine: any EntrySync) async {
-        guard enrolment == nil, let pendingDevice else { return }
+        guard enrolment == nil, state == .awaitingApproval, let pendingDevice else { return }
         do {
             try await engine.send([try DeviceRequest(for: pendingDevice).record()], deleting: [])
             askedForApproval = true
@@ -55,6 +55,7 @@ extension AppSession {
 
     private func take(_ record: SiblingRecord) async {
         if enrolment == nil {
+            noteFounding(record)
             if case .approval(let target) = record.name.kind, target == pendingDevice?.id {
                 await takeApproval(record)
             }
@@ -355,6 +356,18 @@ extension AppSession {
         return await passingOn?.value ?? true
     }
 
+    public enum OwnDeviceCopy: Sendable, Equatable {
+        case stored
+        case noOtherDevice
+        case notStored
+    }
+
+    public func copyForOwnDevices() async -> OwnDeviceCopy {
+        guard deviceSync != nil, enrolment != nil, !isHeldByICloud else { return .notStored }
+        guard await ownDevicesCanCollectWhatThisOneHolds() else { return .notStored }
+        return mailedOwnDevices ? .stored : .noOtherDevice
+    }
+
     private func publishOwnEntries() async -> Bool {
         defer { passingOn = nil }
         var stored = true
@@ -380,6 +393,7 @@ extension AppSession {
                 entries: replica.allEntries, held: held, people: people, preferences: preferencesDigest,
                 addresses: addresses, removals: removalsOfOthers, me: me,
                 revoked: Set(persisted.revocations.map(\.device)), now: now)
+            mailedOwnDevices = !plan.recipients.isEmpty
 
             let photosHeld = persisted.ownPhotosHeld.sorted { $0.rawValue.uuidString < $1.rawValue.uuidString }
             let asks = persisted.photoAsks.map {

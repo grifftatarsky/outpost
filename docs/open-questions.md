@@ -691,3 +691,26 @@ belongs before a tester build.
   store that can be held open.
 
 <!-- COPY END 770379fb -->
+
+<!-- COPY BEGIN 680d41a4 [NEEDS HUMAN REVIEW] -->
+
+## A device that adds itself with what iCloud Keychain brings
+
+Three questions the passphrase work left. None is settled.
+
+- **The recovery key can add a device quietly in every app.** The registry gives standing to a join
+  certificate signed by the recovery key whether or not the app asks for this. Before, a saved
+  recovery key could only restore, which removes every other device and says so. Somebody holding a
+  member's saved recovery key can now add a device that counts beside the others, and nothing tells
+  the member. Recommend that each app tell the member when a device appears through a join this
+  device did not make. A switch per app does not work, because contacts read the registry too.
+- **A device whose clock runs behind.** A join is dated no earlier than the founding certificate, so
+  the device counts (`aSlowClockStillJoins`). What it writes is still dated by its own clock, and an
+  entry dated before the device's certificate is refused. Not measured past the join. The same is
+  true of a device another device approved.
+- **A lost item cannot be made again.** Once iCloud Keychain has the item, the founding device
+  forgets its own copy of the secret. If the item is then lost, no device can write it again and no
+  new device can be added without the recovery key. Keeping a copy on the device would let it write
+  the item again, and it would have to write it under the lock it had, never open.
+
+<!-- COPY END 680d41a4 -->

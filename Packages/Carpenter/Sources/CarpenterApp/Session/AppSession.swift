@@ -83,6 +83,9 @@ public final class AppSession {
     public internal(set) var deviceFeedStarted = false
 
     public var joinsThroughKeychain = false
+    var foundingCandidates: [ParticipantID: Identity] = [:]
+    var foundedHere: [ParticipantID: Date] = [:]
+    var mailedOwnDevices = false
 
     public var thisDeviceID: DeviceID? { enrolment?.device.id ?? pendingDevice?.id }
 
