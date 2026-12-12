@@ -13,6 +13,8 @@ struct RootDecisionsTests {
     func everyStateHasAScreen() {
         #expect(RootScreen.for(.loading) == .loading)
         #expect(RootScreen.for(.checkingForRegistration) == .checkingForRegistration)
+        #expect(RootScreen.for(.awaitingKeychain) == .checkingForRegistration)
+        #expect(RootScreen.for(.needsPassphrase) == .checkingForRegistration)
         #expect(RootScreen.for(.needsIdentity) == .onboarding(.newIdentity))
         #expect(RootScreen.for(.needsProfile) == .onboarding(.nameOnly))
         #expect(RootScreen.for(.ready) == .ready)

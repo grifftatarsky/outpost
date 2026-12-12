@@ -7,6 +7,7 @@ public struct DeviceRegistry: Hashable, Sendable {
         public let approvedBy: DeviceID?
         public fileprivate(set) var revokedBy: DeviceID?
         public let recovered: Bool
+        public fileprivate(set) var joined = false
         public fileprivate(set) var removedByRecovery: Bool = false
         public fileprivate(set) var cutoff: UInt64?
         public fileprivate(set) var head: EntryHash?
@@ -56,6 +57,7 @@ public struct DeviceRegistry: Hashable, Sendable {
 
     private enum Place: Hashable, Sendable {
         case root
+        case joined
         case signed(by: DeviceID, lineage: DeviceID?)
         case unproven
     }
@@ -179,6 +181,9 @@ public struct DeviceRegistry: Hashable, Sendable {
         if certificate.isRecovery {
             return certificatePlaces.values.count(where: { $0 == .root }) < Self.mostDevices ? .root : nil
         }
+        if certificate.isJoin {
+            return certificatePlaces.values.count(where: { $0 == .joined }) < Self.mostDevices ? .joined : nil
+        }
         if let approver = certificate.approvedBy, counts(approver, storedAt: storedAt),
             let key = submitted[approver]?.devicePublicKey, certificate.isApproved(byKey: key)
         {
@@ -216,7 +221,7 @@ public struct DeviceRegistry: Hashable, Sendable {
 
     public func isPending(_ device: DeviceID) -> Bool {
         guard let certificate = submitted[device], standings[device] == nil else { return false }
-        return certificate.approvedBy != nil || certificate.isRecovery
+        return certificate.approvedBy != nil || certificate.isRecovery || certificate.isJoin
     }
 
     public func sealingKey(for device: DeviceID) -> Data? {
@@ -341,7 +346,7 @@ public struct DeviceRegistry: Hashable, Sendable {
         var current: [DeviceID: Authority] = [:]
         for (index, root) in roots.enumerated().reversed() {
             let next = index + 1 < roots.count ? roots[index + 1] : nil
-            let (lineage, authority) = replay(from: root)
+            let (lineage, authority) = replay(from: root, until: next)
             for (device, standing) in lineage where combined[device] == nil {
                 var capped = standing
                 if let next, capped.revokedAt.map({ next.issuedAt < $0 }) ?? true {
@@ -361,7 +366,13 @@ public struct DeviceRegistry: Hashable, Sendable {
         for device in standings.keys { weighEvidence(for: device) }
     }
 
-    private func replay(from root: DeviceCertificate) -> ([DeviceID: Standing], [DeviceID: Authority]) {
+    private func replay(
+        from root: DeviceCertificate, until next: DeviceCertificate?
+    ) -> ([DeviceID: Standing], [DeviceID: Authority]) {
+        func joinsThisRoot(_ certificate: DeviceCertificate) -> Bool {
+            certificate.issuedAt >= root.issuedAt && next.map { certificate.issuedAt < $0.issuedAt } ?? true
+        }
+
         var authority: [DeviceID: Authority] = [root.device: Authority(from: .distantPast, until: nil)]
         var result: [DeviceID: Standing] = [
             root.device: Standing(
@@ -431,6 +442,19 @@ public struct DeviceRegistry: Hashable, Sendable {
             while progressed {
                 progressed = false
                 for certificate in waiting {
+                    if certificate.isJoin {
+                        guard joinsThisRoot(certificate) else { continue }
+                        authority[certificate.device] = Authority(from: instant, until: nil)
+                        var standing = Standing(
+                            addedAt: certificate.issuedAt, revokedAt: nil, approvedBy: nil, revokedBy: nil,
+                            recovered: false)
+                        standing.joined = true
+                        result[certificate.device] = standing
+                        if let earlier = removedFirst[certificate.device] { apply(earlier, to: certificate.device) }
+                        waiting.removeAll { $0 == certificate }
+                        progressed = true
+                        continue
+                    }
                     guard let approver = certificate.approvedBy,
                         authority[approver]?.covers(instant) == true,
                         let key = submitted[approver]?.devicePublicKey,

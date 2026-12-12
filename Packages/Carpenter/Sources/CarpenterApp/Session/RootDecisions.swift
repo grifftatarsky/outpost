@@ -20,7 +20,7 @@ public enum RootScreen: Equatable, Sendable {
         switch state {
         case .loading:
             return .loading
-        case .checkingForRegistration:
+        case .checkingForRegistration, .awaitingKeychain, .needsPassphrase:
             return .checkingForRegistration
         case .registrationStalled(let why):
             return .registrationStalled(why)

@@ -155,7 +155,7 @@ extension AppSession {
         guard let enrolment, let registry = replica.registry(for: enrolment.identity.id) else { return [] }
         let me = enrolment.device.id
         let added = registry.certificates
-            .filter { $0.approvedBy == me || ($0.isRecovery && $0.device == me) }
+            .filter { $0.approvedBy == me || (($0.isRecovery || $0.isJoin) && $0.device == me) }
             .map(AuthorityEvent.added)
         let removed = registry.knownRevocations.filter { $0.revokedBy == me }.map(AuthorityEvent.removed)
         return (added + removed).sorted { $0.digest.lexicographicallyPrecedes($1.digest) }

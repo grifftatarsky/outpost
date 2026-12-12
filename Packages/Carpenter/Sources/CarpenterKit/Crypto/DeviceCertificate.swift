@@ -12,6 +12,7 @@ public struct DeviceCertificate: Hashable, Sendable, Codable {
     public var approval: Data?
     public var recoverySignature: Data?
     public var sealingKey: Data?
+    public var joined: Bool?
 
     public init(
         participant: ParticipantID,
@@ -23,7 +24,8 @@ public struct DeviceCertificate: Hashable, Sendable, Codable {
         approvedBy: DeviceID? = nil,
         approval: Data? = nil,
         recoverySignature: Data? = nil,
-        sealingKey: Data? = nil
+        sealingKey: Data? = nil,
+        joined: Bool? = nil
     ) {
         self.participant = participant
         self.device = device
@@ -35,6 +37,7 @@ public struct DeviceCertificate: Hashable, Sendable, Codable {
         self.approval = approval
         self.recoverySignature = recoverySignature
         self.sealingKey = sealingKey
+        self.joined = joined
     }
 
     public static func issue(
@@ -91,7 +94,28 @@ public struct DeviceCertificate: Hashable, Sendable, Codable {
         return certificate
     }
 
-    public var isRecovery: Bool { recoverySignature != nil }
+    public static func joined(
+        for device: DeviceKeys, by identity: Identity, at issuedAt: Date
+    ) throws -> DeviceCertificate {
+        guard let recovery = identity.recovery else { throw CryptoError.notAuthorized }
+        var certificate = DeviceCertificate(
+            participant: identity.id,
+            device: device.id,
+            devicePublicKey: device.publicKey,
+            issuedAt: issuedAt,
+            signature: Data(),
+            recoverySignature: Data(),
+            sealingKey: device.sealingPublicKey,
+            joined: true
+        )
+        certificate.signature = try identity.sign(certificate.signingPayload)
+        certificate.recoverySignature = try recovery.sign(certificate.signingPayload)
+        return certificate
+    }
+
+    public var isRecovery: Bool { recoverySignature != nil && joined != true }
+
+    public var isJoin: Bool { recoverySignature != nil && joined == true }
 
     var signingPayload: Data {
         var fields = [
@@ -102,7 +126,9 @@ public struct DeviceCertificate: Hashable, Sendable, Codable {
         ]
         if let agreementKey { fields += [Data("agreement-key".utf8), agreementKey] }
         if let approvedBy { fields += [Data("approved-by".utf8), approvedBy.rawValue] }
-        if recoverySignature != nil { fields += [Data(Domain.recoveryReset.utf8)] }
+        if recoverySignature != nil {
+            fields += [Data((joined == true ? Domain.recoveryJoin : Domain.recoveryReset).utf8)]
+        }
         if let sealingKey { fields += [Data("sealing-key".utf8), sealingKey] }
         return CanonicalBytes.payload(domain: Domain.deviceCertificate, fields: fields)
     }
@@ -118,6 +144,9 @@ public struct DeviceCertificate: Hashable, Sendable, Codable {
             throw CryptoError.badSignature
         }
         guard approvedBy == nil || recoverySignature == nil else {
+            throw CryptoError.badSignature
+        }
+        guard joined == nil || (joined == true && recoverySignature != nil) else {
             throw CryptoError.badSignature
         }
         if let sealingKey, (try? XWingMLKEM768X25519.PublicKey(rawRepresentation: sealingKey)) == nil {

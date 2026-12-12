@@ -19,6 +19,7 @@ public actor IdentityStore {
     public static let removedKey = KeychainKey("device.removed")
     public static let certificateKey = KeychainKey("device.certificate")
     public static let unsavedRecoveryKey = KeychainKey("recovery.unsaved")
+    public static let syncedRecoveryKey = KeychainKey("recovery.synced")
 
     private static let seedLength = 32
 
@@ -72,6 +73,15 @@ public actor IdentityStore {
 
     public func forgetUnsavedRecoveryKey() async throws {
         try await keychain.remove(Self.unsavedRecoveryKey)
+    }
+
+    public func keepSynced(_ recovery: SyncedRecovery) async throws {
+        try await keychain.set(try recovery.written(), for: Self.syncedRecoveryKey, scope: .synchronized)
+    }
+
+    public func syncedRecovery() async throws -> SyncedRecovery? {
+        guard let data = try await keychain.data(for: Self.syncedRecoveryKey) else { return nil }
+        return try SyncedRecovery(reading: data)
     }
 
     public func loadDeviceKeys() async throws -> DeviceKeys? {

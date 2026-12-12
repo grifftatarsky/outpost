@@ -55,6 +55,8 @@ public final class AppSession {
         case registrationStalled(RegistrationStall)
         case awaitingApproval
         case removed
+        case awaitingKeychain
+        case needsPassphrase
     }
 
     public internal(set) var state: State = .loading
@@ -79,6 +81,8 @@ public final class AppSession {
     var deviceRequestsStoredAt: [DeviceID: Date] = [:]
     public internal(set) var askedForApproval: Bool?
     public internal(set) var deviceFeedStarted = false
+
+    public var joinsThroughKeychain = false
 
     public var thisDeviceID: DeviceID? { enrolment?.device.id ?? pendingDevice?.id }
 

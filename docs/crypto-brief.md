@@ -206,6 +206,16 @@ from an older root stops counting at the new root's date, including anything a t
 an old recovery certificate, or one published late, changes nothing, because its date is older
 (`DeviceApprovalTests`, `WhatTheRegistryCountsTests`).
 
+**The recovery key can also add a device without removing any** (since 2026-12-12). A certificate with
+`joined` set carries the recovery key's signature over the label `carpenter.recovery-join.v1` where a
+restore signs `carpenter.recovery-reset.v2`, so neither kind can be relabelled as the other. It is not
+a root. It counts from the time iCloud stored it, in the lineage of the newest restore dated at or
+before it, with no approver; a later restore removes it with everything else. It can be removed like
+any device, and its certificate shown again does not bring it back. A registry that knows no restore
+yet keeps it pending. A build from before this change reads the certificate as a restore whose
+signature fails and refuses it, so the new device's entries do not verify there; it never treats it
+as a restore (`ADeviceTheRecoveryKeyAddsTests`).
+
 That date is one the old device can write before, so since 2026-10-31 each contact also fixes a line
 for every older root's device the first time it hears of the newer root: the highest number of that
 device's feed it holds then, and the entry there (`Replica.fixSupersededLines`, kept in
@@ -1408,6 +1418,42 @@ structural one: no device holds it, so losing a phone never loses the recovery k
 **Worth considering after TestFlight:** an optional passphrase over the file (a password-based KDF →
 `ChaChaPoly`) would turn a stolen file from a total compromise into a slow one.
 
+**An app can ask for the recovery secret to be kept in iCloud Keychain** (since 2026-12-12;
+`AppSession.joinsThroughKeychain`, off unless the app sets it). Griff's design of 2026-12-09: a new
+device signed in to the Apple Account adds itself, with no other device approving it.
+
+- *What is kept.* One synchronized Keychain item, `recovery.synced` (`SyncedRecovery`). With no
+  passphrase it is the 32-byte secret. With one, it is the secret sealed with ChaChaPoly under a key
+  from PBKDF2-HMAC-SHA256 over the passphrase, 600,000 rounds and a 32-byte salt, plus eight more
+  copies sealed under HKDF-SHA256 of a backup code each. A backup code is 15 random bytes, written as
+  24 base32 characters. Every seal is bound to the recovery key's public half. 600,000 is OWASP's
+  figure for this function (https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+  A reader refuses an item whose rounds are under 100,000.
+- *What a new device does.* It reads the item. With no passphrase it derives the identity, makes a
+  device key and signs its own joining certificate (see *Your devices*). With one it waits in
+  `needsPassphrase` and is nobody until the passphrase or a backup code opens the item. It keeps the
+  identity's two seeds and the recovery key's public half, as every device does, and not the secret.
+  A backup code is taken out of the item once a device has joined with it.
+- *Changing it.* Setting a passphrase over an open item needs nothing more. Changing or removing one
+  needs the passphrase in force or a backup code, because only they open the secret that has to be
+  sealed again. Each change makes eight new codes and the old ones stop working. The recovery key
+  file, which is the secret itself, also writes the item afresh.
+- *A removed device* does not add itself again when the app opens. Somebody has to ask it to, and
+  with a passphrase set that takes the passphrase.
+
+**What this gives up, for an app that asks for it.** "No device holds it" stops being true: with no
+passphrase, any device signed in to the Apple Account can read the secret and so add itself, restore
+over every other device, or sign as the member. That is the exposure the identity was moved out of
+iCloud Keychain to close on 2026-09-27, taken back on by choice, and a removed device still signed in
+to the account can add itself back. With a passphrase, the item is as strong as the passphrase
+against anybody who can read the Keychain. A device that once opened the item had the secret in memory;
+a modified app could have kept it, and setting a passphrase afterwards does not take it back.
+
+**Not proved on hardware.** The tests use a Keychain stand-in whose synchronized items are shared
+between devices (`ANewDeviceOnTheAccountTests`, `WhatICloudKeychainBringsTests`). A simulator cannot
+receive an iCloud Keychain hand-off, so two real devices on one Apple Account are needed to show the
+item arriving.
+
 ---
 
 <!-- COPY END 1470b595 -->
@@ -1429,6 +1475,7 @@ boots, and left out of iCloud and computer backups.
 | `identity.keys` (both seeds and the recovery key's public half) | `.device` | `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` |
 | `device.signing`, `device.certificate`, every `epoch.*` room key | `.device` | `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` |
 | `recovery.unsaved` (only until the member saves the key) | `.device` | `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` |
+| `recovery.synced` (only in an app that asks for it; see the recovery key) | `.synchronized` | `kSecAttrAccessibleAfterFirstUnlock` |
 
 With [Advanced On Device Security](#advanced-on-device-security) on, every one of them is
 `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` instead.

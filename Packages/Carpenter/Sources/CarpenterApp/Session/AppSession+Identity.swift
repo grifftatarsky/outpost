@@ -141,8 +141,14 @@ extension AppSession {
             return
         }
 
+        if joinsThroughKeychain, await joinThroughKeychain(store) { return }
+
         guard occupancy == .empty else {
-            if occupancy == .occupied {
+            if occupancy == .occupied, joinsThroughKeychain {
+                state = .awaitingKeychain
+                Diagnostics.identity.notice(
+                    "load: this account already has a member; waiting for iCloud Keychain to bring what adds this device")
+            } else if occupancy == .occupied {
                 await awaitApprovalWithoutAnIdentity(store)
             } else if occupancy == .held {
                 Diagnostics.identity.notice(
@@ -196,7 +202,7 @@ extension AppSession {
 
     public var isWaitingForAnIdentity: Bool {
         switch state {
-        case .needsIdentity, .checkingForRegistration, .registrationStalled: true
+        case .needsIdentity, .checkingForRegistration, .registrationStalled, .awaitingKeychain: true
         case .awaitingApproval: pendingIdentity == nil
         default: false
         }
@@ -217,6 +223,9 @@ extension AppSession {
     public func recheckForSyncedIdentity() async -> Bool {
         guard isWaitingForAnIdentity else { return false }
         let store = IdentityStore(keychain: storage.keychain)
+        if joinsThroughKeychain, await identityPresence(store) == .absent {
+            return await joinThroughKeychain(store) && state != .needsPassphrase
+        }
         guard await identityPresence(store) == .found else { return false }
 
         await load()
@@ -250,6 +259,7 @@ extension AppSession {
         let recovery = RecoverySecret.generate()
         let identity = recovery.identity
         try await store.keepUnsaved(recovery)
+        if joinsThroughKeychain { try await store.keepSynced(.open(recovery)) }
         try await store.save(identity)
         let enrolled = try await store.enrol(founding: true)
         enrolment = enrolled
