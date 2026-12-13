@@ -18,7 +18,13 @@ public protocol KeychainStore: Sendable {
     func set(_ data: Data, for key: KeychainKey, scope: KeychainScope) async throws
     func remove(_ key: KeychainKey) async throws
 
-    func removeAll(_ scope: KeychainScope) async throws
+    func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) async throws
 
     func protect(as protection: StorageProtection) async throws
+}
+
+extension KeychainStore {
+    public func removeAll(_ scope: KeychainScope) async throws {
+        try await removeAll(scope, keeping: [])
+    }
 }

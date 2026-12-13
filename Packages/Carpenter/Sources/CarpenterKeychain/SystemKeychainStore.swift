@@ -149,16 +149,20 @@ public struct SystemKeychainStore: KeychainStore {
         }
     }
 
-    public func removeAll(_ scope: KeychainScope) async throws {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecUseDataProtectionKeychain as String: true,
-            kSecAttrSynchronizable as String: scope == .synchronized,
-        ]
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeychainError(status: status)
+    public func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) async throws {
+        if scope == .device, !kept.isEmpty {
+            try removeDeviceItems(keeping: kept)
+        } else {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecUseDataProtectionKeychain as String: true,
+                kSecAttrSynchronizable as String: scope == .synchronized,
+            ]
+            let status = SecItemDelete(query as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else {
+                throw KeychainError(status: status)
+            }
         }
         guard scope == .device else { return }
         let hardware = SecItemDelete(
@@ -166,6 +170,19 @@ public struct SystemKeychainStore: KeychainStore {
         guard hardware == errSecSuccess || hardware == errSecItemNotFound else {
             throw KeychainError(status: hardware)
         }
+    }
+
+    private func removeDeviceItems(keeping kept: Set<KeychainKey>) throws {
+        var refused: OSStatus?
+        for item in try deviceItems() {
+            guard let account = item[kSecAttrAccount as String] as? String, !kept.contains(KeychainKey(account))
+            else { continue }
+            let status = SecItemDelete(
+                match(KeychainKey(account), in: item[kSecAttrAccessGroup as String] as? String, synchronized: false)
+                    as CFDictionary)
+            if status != errSecSuccess, status != errSecItemNotFound { refused = refused ?? status }
+        }
+        if let refused { throw KeychainError(status: refused) }
     }
 
     private func match(_ key: KeychainKey, in group: String?, synchronized: Bool?) -> [String: Any] {

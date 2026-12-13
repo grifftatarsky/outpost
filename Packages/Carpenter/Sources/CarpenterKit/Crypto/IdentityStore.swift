@@ -17,6 +17,7 @@ public actor IdentityStore {
     public static let identityKey = KeychainKey("identity.keys")
     public static let deviceKey = KeychainKey("device.signing")
     public static let removedKey = KeychainKey("device.removed")
+    public static let erasedKey = KeychainKey("device.erased")
     public static let certificateKey = KeychainKey("device.certificate")
     public static let unsavedRecoveryKey = KeychainKey("recovery.unsaved")
     public static let syncedRecoveryKey = KeychainKey("recovery.synced")
@@ -120,7 +121,16 @@ public actor IdentityStore {
         try await keychain.data(for: Self.removedKey) != nil
     }
 
+    public func markErased() async throws {
+        try await keychain.set(Data([1]), for: Self.erasedKey, scope: .device)
+    }
+
+    public func wasErased() async throws -> Bool {
+        try await keychain.data(for: Self.erasedKey) != nil
+    }
+
     public func clearRemoved() async throws {
+        try await keychain.remove(Self.erasedKey)
         try await keychain.remove(Self.removedKey)
     }
 }

@@ -19,4 +19,10 @@ extension AppSession {
         await eraseWhatThisPhoneKeeps(removed: true)
         if joinsThroughKeychain { await prepareToJoin(store) }
     }
+
+    func finishErasing() async {
+        let feed = deviceSync
+        await eraseWhatThisPhoneKeeps(removed: true)
+        if let feed { syncDevices(through: feed) }
+    }
 }

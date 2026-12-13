@@ -135,8 +135,8 @@ public struct SealedKeychainStore: KeychainStore {
         try await inner.remove(key)
     }
 
-    public func removeAll(_ scope: KeychainScope) async throws {
-        try await inner.removeAll(scope)
+    public func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) async throws {
+        try await inner.removeAll(scope, keeping: kept)
     }
 
     public func protect(as protection: StorageProtection) async throws {

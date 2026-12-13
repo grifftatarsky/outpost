@@ -160,7 +160,9 @@ struct AppLockControllerTests {
             try await inner.set(data, for: key, scope: scope)
         }
         func remove(_ key: KeychainKey) async throws { try await inner.remove(key) }
-        func removeAll(_ scope: KeychainScope) async throws { try await inner.removeAll(scope) }
+        func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) async throws {
+            try await inner.removeAll(scope, keeping: kept)
+        }
         func protect(as protection: StorageProtection) async throws { try await inner.protect(as: protection) }
     }
 
@@ -349,7 +351,9 @@ struct AppLockControllerTests {
             try await inner.set(data, for: key, scope: scope)
         }
         func remove(_ key: KeychainKey) async throws { try await inner.remove(key) }
-        func removeAll(_ scope: KeychainScope) async throws { try await inner.removeAll(scope) }
+        func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) async throws {
+            try await inner.removeAll(scope, keeping: kept)
+        }
         func protect(as protection: StorageProtection) async throws { try await inner.protect(as: protection) }
     }
 

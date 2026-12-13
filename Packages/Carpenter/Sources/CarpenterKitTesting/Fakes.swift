@@ -111,12 +111,12 @@ public actor InMemoryKeychainStore: KeychainStore {
         protections[key] = nil
     }
 
-    public func removeAll(_ scope: KeychainScope) async throws {
+    public func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) async throws {
         guard !processEnded else { throw ProcessEnded() }
         switch scope {
         case .device:
-            local = [:]
-            protections = [:]
+            local = local.filter { kept.contains($0.key) }
+            protections = protections.filter { kept.contains($0.key) }
         case .synchronized:
             await synced.clear()
         }
@@ -493,7 +493,9 @@ public actor RefusingGroupKeychainStore: KeychainStore {
     }
 
     public func remove(_ key: KeychainKey) throws { items[key] = nil }
-    public func removeAll(_ scope: KeychainScope) throws { if scope == .device { items = [:] } }
+    public func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) throws {
+        if scope == .device { items = items.filter { kept.contains($0.key) } }
+    }
     public func protect(as protection: StorageProtection) throws {}
 }
 
@@ -522,7 +524,9 @@ public actor UnreadableKeychainStore: KeychainStore {
     }
 
     public func remove(_ key: KeychainKey) throws { items[key] = nil }
-    public func removeAll(_ scope: KeychainScope) throws { if scope == .device { items = [:] } }
+    public func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) throws {
+        if scope == .device { items = items.filter { kept.contains($0.key) } }
+    }
 
     public func protect(as protection: StorageProtection) throws {
         guard readable else { throw Refused() }

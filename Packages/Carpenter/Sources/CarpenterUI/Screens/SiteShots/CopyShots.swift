@@ -294,7 +294,7 @@
         }
         func set(_ data: Data, for key: KeychainKey, scope: KeychainScope) throws { stored = data }
         func remove(_ key: KeychainKey) throws { stored = nil }
-        func removeAll(_ scope: KeychainScope) throws { stored = nil }
+        func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) throws { stored = nil }
         func protect(as protection: StorageProtection) throws {}
     }
 

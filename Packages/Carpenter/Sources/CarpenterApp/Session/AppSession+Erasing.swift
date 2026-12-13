@@ -24,18 +24,20 @@ extension AppSession {
         incomingTask = nil
         deviceSync = nil
 
+        var emptied = true
         do {
-            try await storage.keychain.removeAll(.device)
+            try await storage.keychain.removeAll(.device, keeping: removed ? [IdentityStore.removedKey] : [])
         } catch {
+            emptied = false
             Diagnostics.identity.error(
                 "erase: the keychain would not empty (\(String(describing: error), privacy: .public))")
         }
-        if removed {
-            await persistOrReport("the mark that this device was removed") {
-                try await IdentityStore(keychain: storage.keychain).markRemoved()
+        await eraseFiles()
+        if removed, emptied {
+            await persistOrReport("the mark that this device was erased") {
+                try await IdentityStore(keychain: storage.keychain).markErased()
             }
         }
-        await eraseFiles()
         for setting in storage.settings {
             (setting.suite.flatMap(UserDefaults.init(suiteName:)) ?? .standard).removeObject(forKey: setting.key)
         }

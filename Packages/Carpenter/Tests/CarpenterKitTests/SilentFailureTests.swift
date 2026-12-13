@@ -181,6 +181,8 @@ actor HalfWritableKeychainStore: KeychainStore {
     }
 
     func remove(_ key: KeychainKey) throws { items[key] = nil }
-    func removeAll(_ scope: KeychainScope) throws { if scope == .device { items = [:] } }
+    func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) throws {
+        if scope == .device { items = items.filter { kept.contains($0.key) } }
+    }
     func protect(as protection: StorageProtection) throws {}
 }

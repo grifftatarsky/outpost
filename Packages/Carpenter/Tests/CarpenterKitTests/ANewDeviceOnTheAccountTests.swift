@@ -248,6 +248,40 @@ struct ANewDeviceOnTheAccountTests {
         #expect(g.shows("back again", in: room, on: "bob"))
     }
 
+    @Test("A removed device whose erasing was cut off finishes it at its next start, and stays removed")
+    func anEraseCutOffIsFinished() async throws {
+        let g = try await Gathering.of("alice")
+        try await g["alice"].keepRecoveryInKeychain()
+        _ = try await g.deviceOnTheSameAccount("laptop", of: "alice")
+        try await g.settle()
+        let keychain = g.find("laptop").keychain
+        let store = IdentityStore(keychain: keychain)
+        let identity = try #require(try await keychain.data(for: IdentityStore.identityKey))
+
+        try await g["alice"].revoke(g.device("laptop"))
+        try await g.settle()
+        #expect(try await store.wasRemoved(), "erasing took the mark that the device was removed")
+        #expect(try await store.wasErased())
+        #expect(try await keychain.data(for: IdentityStore.identityKey) == nil)
+
+        try await keychain.set(identity, for: IdentityStore.identityKey, scope: .device)
+        try await keychain.remove(IdentityStore.erasedKey)
+        await g.relaunch("laptop")
+        g["laptop"].joinsThroughKeychain = true
+        await g["laptop"].load()
+        try await g.settle()
+        #expect(g["laptop"].state == .removed)
+        #expect(try await keychain.data(for: IdentityStore.identityKey) == nil, "the identity outlived the removal")
+        #expect(try await store.wasErased())
+        #expect(g.devices(of: "alice", seenBy: "alice") == [g.device("alice")])
+
+        try await g["laptop"].rejoin()
+        try await g.settle()
+        #expect(try await !store.wasRemoved())
+        #expect(try await !store.wasErased())
+        #expect(g.devices(of: "alice", seenBy: "alice").count == 2)
+    }
+
     @Test("What iCloud Keychain brings adds a device only to the member this account's devices show was made here")
     func aSwappedItemAddsNobody() async throws {
         let g = try await Gathering.of("alice", "mallory")

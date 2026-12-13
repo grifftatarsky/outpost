@@ -193,6 +193,27 @@ struct SystemKeychainTests {
         #expect(try await keychain.data(for: carried) == nil)
     }
 
+    @Test("Erasing this phone's keys while keeping one leaves that one and what iCloud Keychain carries")
+    func erasingKeepsWhatItIsToldToKeep() async throws {
+        let service = "com.microgpt.carpenter.tests.keep.\(UUID().uuidString)"
+        let keychain = SystemKeychainStore(service: service)
+        let kept = scratchKey(), gone = scratchKey(), carried = scratchKey()
+        try await keychain.set(Data([1]), for: kept, scope: .device)
+        try await keychain.set(Data([2]), for: gone, scope: .device)
+        try await keychain.set(Data([3]), for: carried, scope: .synchronized)
+        defer {
+            Task {
+                try? await keychain.removeAll(.device)
+                try? await keychain.removeAll(.synchronized)
+            }
+        }
+
+        try await keychain.removeAll(.device, keeping: [kept])
+        #expect(try await keychain.data(for: kept) == Data([1]))
+        #expect(try await keychain.data(for: gone) == nil)
+        #expect(try await keychain.data(for: carried) == Data([3]))
+    }
+
     @Test("Removal is idempotent")
     func removal() async throws {
         let key = scratchKey()

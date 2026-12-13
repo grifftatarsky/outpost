@@ -19,6 +19,7 @@ extension AppSession {
             let store = IdentityStore(keychain: storage.keychain)
             if try await store.wasRemoved() {
                 state = .removed
+                if try await !store.wasErased() { await finishErasing() }
                 if joinsThroughKeychain { await prepareToJoin(store) }
                 Diagnostics.identity.notice("load: this device was removed; waiting for a recovery key")
                 return
