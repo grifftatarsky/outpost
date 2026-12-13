@@ -535,3 +535,16 @@ machine's load. See [how the suite holds up](testing.md#how-the-package-suite-ho
   then. Not measured.
 
 <!-- COPY END 4165cfd0 -->
+
+<!-- COPY BEGIN 3e52ab28 [NEEDS HUMAN REVIEW] -->
+
+## A test that fails now and then, noticed 2026-12-12
+
+- **"A round that collects from four friends does not write its device mail once for each of them"
+  fails about one run in twelve.** It allows two mails and sometimes counts three. Measured on the
+  commit `main` and `bullet-sharing` share (`a058d29`): 2 failures in 24 runs of its suite alone; on
+  `bullet-sharing`, 1 in 12. How many mails a round writes depends on whether a publish finishes
+  before the next friend's entries arrive, which the test does not control. Whether three is a cost
+  worth fixing or the test's bound is too tight has not been decided.
+
+<!-- COPY END 3e52ab28 -->
