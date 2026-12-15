@@ -234,9 +234,11 @@ extension AppSession {
             let url = try await mailbox.spaceForACode(in: pairs)
             let account = try await mailbox.account(in: pairs)
             persisted.codeLink = try SignedPairLink.sign(PairLink(account: account, url: url), by: identity)
+            cannotMakeACode = nil
             prepareCodeForSharing(replacingSpent: true)
             await persistOrReport("the space a code offers") { try await saveState() }
         } catch {
+            cannotMakeACode = error
             Diagnostics.sync.error(
                 "pairs: could not make a space for a new code: \(String(describing: error), privacy: .public)")
         }

@@ -97,6 +97,8 @@ public final class AppSession {
 
     public internal(set) var cannotSend: MailboxFailure?
 
+    public internal(set) var cannotMakeACode: (any Error)?
+
     public internal(set) var integrity = IntegrityReport()
 
     public var entryCount: Int { replica.entryCount }
