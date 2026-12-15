@@ -27,7 +27,6 @@
 
         static let largestFrame = 65_536
         static let mostPhones = 8
-        public static let lingers: Duration = .seconds(180)
         private static let refusedByLocalNetworkPrivacy: Int32 = -65_570
 
         public static var canMeasure: Bool { NISession.deviceCapabilities.supportsPreciseDistanceMeasurement }

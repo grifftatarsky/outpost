@@ -55,11 +55,8 @@ struct AppRootView: View {
     @State var problem: ActionProblem?
 
     #if os(iOS)
-        @State var tapSwapper: TapSwapper?
+        @State var tapping = TappingCoordinator(serviceType: "_tapswap._tcp", scheme: Branding.urlScheme)
     #endif
-    @State var tappingPhones = false
-    @State var tapArrivals: [String] = []
-    @State var tappedCodes: Set<String> = []
 
     static let pairIndex = PairIndex()
 
@@ -504,13 +501,11 @@ struct AppRootView: View {
             .themed(.default)
         }
         #if os(iOS)
-            .sheet(isPresented: $tappingPhones, onDismiss: { finishTapping() }) {
-                if let tapSwapper {
-                    TapToSwapView(phase: tapSwapper.phase, number: tapSwapper.number, trouble: tapSwapper.trouble) {
-                        tapSwapper.accept()
-                    }
-                    .themed(.default)
+            .sheet(isPresented: $tapping.isShowing, onDismiss: { tapping.finish() }) {
+                TapToSwapView(phase: tapping.phase, number: tapping.number, trouble: tapping.trouble) {
+                    tapping.accept()
                 }
+                .themed(.default)
             }
         #endif
         .sheet(item: $arrivingCode, onDismiss: { openWhatArrived() }) { code in
@@ -522,7 +517,7 @@ struct AppRootView: View {
                         let issued = try await session.invite(
                             joinerCode: joinerCode, joining: room, through: mailbox)
                         #if os(iOS)
-                            handBack(issued, to: joinerCode)
+                            tapping.handBack(issued, to: joinerCode)
                         #endif
                         return .issued(issued)
                     } catch {

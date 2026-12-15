@@ -1,5 +1,6 @@
 import CarpenterApp
 import CarpenterCloudKit
+import CarpenterJoining
 import CarpenterKeychain
 import CloudKit
 import CarpenterKit
@@ -206,7 +207,7 @@ extension AppRootView {
                         joinerCode: joinerCode, joining: room, through: mailbox,
                         lasting: lifetime)
                     #if os(iOS)
-                        handBack(issued, to: joinerCode)
+                        tapping.handBack(issued, to: joinerCode)
                     #endif
                     #if DEBUG
                         if rig != nil, let code = try? issued.encoded() {
