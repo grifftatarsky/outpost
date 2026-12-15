@@ -171,7 +171,12 @@ extension CloudKitMailbox {
         share.publicPermission = .none
         var records: [CKRecord] = [share]
         if let hint { records.append(Self.hintRecord(hint, in: zone)) }
-        try await save(records, in: database)
+        do {
+            try await save(records, in: database)
+        } catch {
+            _ = try? await database.modifyRecordZones(saving: [], deleting: [zone])
+            throw error
+        }
         await index.adopt(zone, hint: hint, link: share.url)
         return zone
     }
