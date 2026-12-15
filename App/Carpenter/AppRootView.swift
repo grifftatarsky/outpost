@@ -1,5 +1,6 @@
 import CarpenterApp
 import CarpenterCloudKit
+import CarpenterJoining
 import CarpenterKeychain
 import CloudKit
 import CarpenterKit

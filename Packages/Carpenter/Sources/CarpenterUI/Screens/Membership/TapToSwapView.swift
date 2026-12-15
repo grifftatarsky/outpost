@@ -1,3 +1,4 @@
+import CarpenterJoining
 import CarpenterKit
 import SwiftUI
 
@@ -14,11 +15,6 @@ extension EnvironmentValues {
 }
 
 public struct TapToSwapView: View {
-    public enum Trouble: Hashable, Sendable {
-        case notAllowed
-        case noLocalNetwork
-    }
-
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,11 +22,11 @@ public struct TapToSwapView: View {
 
     private let phase: TapSwap.Phase
     private let number: TapSwap.Number?
-    private let trouble: Trouble?
+    private let trouble: TapTrouble?
     private let onAccept: () -> Void
 
     public init(
-        phase: TapSwap.Phase, number: TapSwap.Number?, trouble: Trouble?, onAccept: @escaping () -> Void
+        phase: TapSwap.Phase, number: TapSwap.Number?, trouble: TapTrouble?, onAccept: @escaping () -> Void
     ) {
         self.phase = phase
         self.number = number

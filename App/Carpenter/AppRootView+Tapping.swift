@@ -1,4 +1,5 @@
 import CarpenterApp
+import CarpenterJoining
 import CarpenterKit
 import CarpenterUI
 import Foundation
@@ -23,7 +24,7 @@ extension AppRootView {
             else { return }
             tapSwapper?.stop()
             tappedCodes = []
-            let swapper = TapSwapper(handingOver: link.absoluteString)
+            let swapper = TapSwapper(serviceType: "_tapswap._tcp", handingOver: link.absoluteString)
             swapper.onArrival = { arrival in tapArrived(arrival) }
             swapper.start()
             tapSwapper = swapper

@@ -23,6 +23,7 @@
 		CAB00000000000000000C009 /* CarpenterApp in Frameworks */ = {isa = PBXBuildFile; productRef = CAB00000000000000000B009 /* CarpenterApp */; };
 		CAB00000000000000000C010 /* CarpenterKitTesting in Frameworks */ = {isa = PBXBuildFile; productRef = CAB00000000000000000B010 /* CarpenterKitTesting */; };
 		CAB00000000000000000C011 /* CarpenterCloudKit in Frameworks */ = {isa = PBXBuildFile; productRef = CAB00000000000000000B011 /* CarpenterCloudKit */; };
+		CAB00000000000000000C012 /* CarpenterJoining in Frameworks */ = {isa = PBXBuildFile; productRef = CAB00000000000000000B012 /* CarpenterJoining */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -139,6 +140,7 @@
 				CAB00000000000000000C006 /* CarpenterKeychain in Frameworks */,
 				CAB00000000000000000C007 /* CarpenterCloudKit in Frameworks */,
 				CAB00000000000000000C008 /* CarpenterMedia in Frameworks */,
+				CAB00000000000000000C012 /* CarpenterJoining in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -249,6 +251,7 @@
 				CAB00000000000000000B006 /* CarpenterKeychain */,
 				CAB00000000000000000B007 /* CarpenterCloudKit */,
 				CAB00000000000000000B008 /* CarpenterMedia */,
+				CAB00000000000000000B012 /* CarpenterJoining */,
 			);
 			productName = Carpenter;
 			productReference = 86CBCF8A302E86B400CE8FAD /* Outpost.app */;
@@ -950,6 +953,10 @@
 		CAB00000000000000000B011 /* CarpenterCloudKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CarpenterCloudKit;
+		};
+		CAB00000000000000000B012 /* CarpenterJoining */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CarpenterJoining;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
