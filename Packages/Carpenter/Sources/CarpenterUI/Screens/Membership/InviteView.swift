@@ -1,6 +1,5 @@
+import CarpenterJoining
 import CarpenterKit
-import CoreImage
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 public struct InviteView: View {
@@ -123,7 +122,7 @@ public struct InviteView: View {
     // COPY END bc64ef81
 
     @ViewBuilder private var code: some View {
-        if let image = Self.qrCode(for: shareable) {
+        if let image = QRCode.image(of: shareable) {
             // COPY BEGIN 10f481f0 [NEEDS HUMAN REVIEW]
             Image(image, scale: 1, label: Text("Invite QR code", bundle: .module))
                 .interpolation(.none)
@@ -152,16 +151,6 @@ public struct InviteView: View {
                     palette.elevatedSurface,
                     in: .rect(cornerRadius: CarpenterMetrics.cardRadius))
         }
-    }
-
-    static func qrCode(for text: String) -> CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-
-        guard let output = filter.outputImage else { return nil }
-        let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-        return CIContext().createCGImage(scaled, from: scaled.extent)
     }
 }
 

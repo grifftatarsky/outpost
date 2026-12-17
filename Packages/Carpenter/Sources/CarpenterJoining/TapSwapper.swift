@@ -1,6 +1,5 @@
 #if os(iOS)
     import CarpenterKit
-    import CarpenterUI
     import Foundation
     import NearbyInteraction
     import Network
@@ -8,14 +7,15 @@
 
     @MainActor
     @Observable
-    final class TapSwapper {
-        private(set) var phase: TapSwap.Phase = .looking(closest: nil)
-        private(set) var number: TapSwap.Number?
-        private(set) var trouble: TapToSwapView.Trouble?
-        @ObservationIgnored var onArrival: ((String) -> Void)?
+    public final class TapSwapper {
+        public private(set) var phase: TapSwap.Phase = .looking(closest: nil)
+        public private(set) var number: TapSwap.Number?
+        public private(set) var trouble: TapTrouble?
+        @ObservationIgnored public var onArrival: ((String) -> Void)?
 
         @ObservationIgnored private var swap: TapSwap
         private let name = UUID().uuidString
+        private let serviceType: String
         @ObservationIgnored private var listener: NWListener?
         @ObservationIgnored private var browser: NWBrowser?
         @ObservationIgnored private var dialled: Set<String> = []
@@ -25,21 +25,20 @@
         private let watcher = SessionWatcher()
         @ObservationIgnored private var ticker: Task<Void, Never>?
 
-        static let serviceType = "_tapswap._tcp"
         static let largestFrame = 65_536
         static let mostPhones = 8
-        static let lingers: Duration = .seconds(180)
         private static let refusedByLocalNetworkPrivacy: Int32 = -65_570
 
-        static var canMeasure: Bool { NISession.deviceCapabilities.supportsPreciseDistanceMeasurement }
+        public static var canMeasure: Bool { NISession.deviceCapabilities.supportsPreciseDistanceMeasurement }
 
-        init(handingOver code: String) {
+        public init(serviceType: String, handingOver code: String) {
+            self.serviceType = serviceType
             swap = TapSwap(handingOver: code)
         }
 
-        var hasSwapped: Bool { swap.partner != nil }
+        public var hasSwapped: Bool { swap.partner != nil }
 
-        func start() {
+        public func start() {
             watcher.onDistance = { [weak self] session, distance in self?.measured(session, distance) }
             watcher.onEnd = { [weak self] session, refused in self?.ended(session, refused: refused) }
             listen()
@@ -53,15 +52,15 @@
             }
         }
 
-        func accept() {
+        public func accept() {
             apply(swap.accept(at: .now))
         }
 
-        func handOver(_ text: String) {
+        public func handOver(_ text: String) {
             apply(swap.handOver(text))
         }
 
-        func stop() {
+        public func stop() {
             ticker?.cancel()
             listener?.cancel()
             browser?.cancel()
@@ -73,7 +72,7 @@
             sessions = [:]
         }
 
-        func keepOnlyThePartner() {
+        public func keepOnlyThePartner() {
             listener?.cancel()
             browser?.cancel()
             listener = nil
@@ -96,7 +95,7 @@
 
         private func listen() {
             guard let listener = try? NWListener(using: parameters) else { return }
-            listener.service = NWListener.Service(name: name, type: Self.serviceType)
+            listener.service = NWListener.Service(name: name, type: serviceType)
             listener.newConnectionHandler = { [weak self] connection in
                 MainActor.assumeIsolated { self?.adopt(connection) }
             }
@@ -108,7 +107,7 @@
         }
 
         private func browse() {
-            let browser = NWBrowser(for: .bonjour(type: Self.serviceType, domain: nil), using: parameters)
+            let browser = NWBrowser(for: .bonjour(type: serviceType, domain: nil), using: parameters)
             browser.browseResultsChangedHandler = { [weak self] results, _ in
                 MainActor.assumeIsolated { self?.found(results) }
             }

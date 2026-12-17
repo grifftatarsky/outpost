@@ -14,6 +14,7 @@ let package = Package(
     products: [
         .library(name: "CarpenterKit", targets: ["CarpenterKit"]),
         .library(name: "CarpenterKitTesting", targets: ["CarpenterKitTesting"]),
+        .library(name: "CarpenterJoining", targets: ["CarpenterJoining"]),
         .library(name: "CarpenterUI", targets: ["CarpenterUI"]),
         .library(name: "CarpenterKeychain", targets: ["CarpenterKeychain"]),
         .library(name: "CarpenterCloudKit", targets: ["CarpenterCloudKit"]),
@@ -42,8 +43,13 @@ let package = Package(
             swiftSettings: swiftSettings
         ),
         .target(
+            name: "CarpenterJoining",
+            dependencies: ["CarpenterKit"],
+            swiftSettings: swiftSettings
+        ),
+        .target(
             name: "CarpenterUI",
-            dependencies: ["CarpenterKit", "CarpenterMedia"],
+            dependencies: ["CarpenterKit", "CarpenterJoining", "CarpenterMedia"],
             resources: [.process("Resources")],
             swiftSettings: swiftSettings
         ),
@@ -61,7 +67,7 @@ let package = Package(
         .testTarget(
             name: "CarpenterKitTests",
             dependencies: [
-                "CarpenterKit", "CarpenterKitTesting", "CarpenterApp", "CarpenterUI",
+                "CarpenterKit", "CarpenterKitTesting", "CarpenterApp", "CarpenterJoining", "CarpenterUI",
                 "CarpenterCloudKit", "CarpenterMedia",
             ],
             swiftSettings: swiftSettings

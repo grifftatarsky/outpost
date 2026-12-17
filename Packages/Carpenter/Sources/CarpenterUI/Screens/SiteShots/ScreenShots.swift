@@ -1,5 +1,6 @@
 #if DEBUG
 
+    import CarpenterJoining
     import CarpenterKit
     import SwiftUI
 

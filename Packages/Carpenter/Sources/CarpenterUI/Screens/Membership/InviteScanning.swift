@@ -1,10 +1,5 @@
+import CarpenterJoining
 import SwiftUI
-import Vision
-
-#if os(iOS)
-    import AVFoundation
-    import VisionKit
-#endif
 
 public enum InviteScanning: String, Sendable, CaseIterable {
     case unasked
@@ -35,24 +30,6 @@ public enum InviteScanning: String, Sendable, CaseIterable {
         case .undecided, .unsupported: self
         }
     }
-
-    @MainActor
-    static var deviceCanScan: Bool {
-        #if targetEnvironment(simulator)
-            true
-        #elseif os(iOS)
-            DataScannerViewController.isSupported
-        #else
-            false
-        #endif
-    }
-}
-
-enum CameraAccess: Equatable {
-    case unsupported
-    case undecided
-    case granted
-    case refused
 }
 
 enum ScanAttempt: Equatable {
@@ -72,25 +49,6 @@ enum ScanAttempt: Equatable {
 }
 
 #if os(iOS)
-    extension CameraAccess {
-        @MainActor
-        static var current: CameraAccess {
-            guard DataScannerViewController.isSupported else { return .unsupported }
-            switch AVCaptureDevice.authorizationStatus(for: .video) {
-            case .notDetermined: return .undecided
-            case .authorized: return DataScannerViewController.isAvailable ? .granted : .refused
-            default: return .refused
-            }
-        }
-
-        @MainActor
-        static func askingIfUndecided() async -> CameraAccess {
-            guard current == .undecided else { return current }
-            _ = await AVCaptureDevice.requestAccess(for: .video)
-            return current
-        }
-    }
-
     struct CameraRefusedNote: View {
         @Environment(\.palette) private var palette
 
@@ -139,7 +97,7 @@ enum ScanAttempt: Equatable {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 12) {
-                if scanning.offer(deviceCanScan: InviteScanning.deviceCanScan, wantsToScan: wantsToScan)
+                if scanning.offer(deviceCanScan: QRCodeScanner.deviceCanScan, wantsToScan: wantsToScan)
                     == .scan
                 {
                     AdaptiveStack(spacing: 10) {
@@ -196,7 +154,7 @@ enum ScanAttempt: Equatable {
         @Binding var wantsToScan: Bool
 
         var body: some View {
-            if scanning.offer(deviceCanScan: InviteScanning.deviceCanScan, wantsToScan: wantsToScan)
+            if scanning.offer(deviceCanScan: QRCodeScanner.deviceCanScan, wantsToScan: wantsToScan)
                 == .ask
             {
                 question
@@ -245,7 +203,7 @@ enum ScanAttempt: Equatable {
 
         var body: some View {
             // COPY BEGIN 7b2baf9b [NEEDS HUMAN REVIEW]
-            if InviteScanning.deviceCanScan {
+            if QRCodeScanner.deviceCanScan {
                 Section {
                     SettingsToggle(
                         icon: "qrcode.viewfinder",
@@ -288,7 +246,7 @@ enum ScanAttempt: Equatable {
 
         var body: some View {
             NavigationStack {
-                InviteScanner(
+                QRCodeScanner(
                     accepts: accepts, found: found,
                     sawSomethingElse: { sawSomethingElse = true },
                     stopped: { stopped = true }
@@ -327,81 +285,5 @@ enum ScanAttempt: Equatable {
             return Text("Point the camera at the invite's QR code.", bundle: .module)
         }
         // COPY END 9a259e6a
-    }
-
-    private struct InviteScanner: UIViewControllerRepresentable {
-        let accepts: (String) -> Bool
-        let found: (String) -> Void
-        let sawSomethingElse: () -> Void
-        let stopped: () -> Void
-
-        func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-        func makeUIViewController(context: Context) -> DataScannerViewController {
-            let scanner = DataScannerViewController(
-                recognizedDataTypes: [.barcode(symbologies: [.qr])],
-                qualityLevel: .balanced,
-                recognizesMultipleItems: false,
-                isHighFrameRateTrackingEnabled: false,
-                isPinchToZoomEnabled: true,
-                isGuidanceEnabled: true,
-                isHighlightingEnabled: true)
-            scanner.delegate = context.coordinator
-            let coordinator = context.coordinator
-            Task { @MainActor in
-                do {
-                    try scanner.startScanning()
-                } catch {
-                    coordinator.parent.stopped()
-                }
-            }
-            return scanner
-        }
-
-        func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
-            context.coordinator.parent = self
-        }
-
-        static func dismantleUIViewController(
-            _ scanner: DataScannerViewController, coordinator: Coordinator
-        ) {
-            scanner.stopScanning()
-        }
-
-        @MainActor
-        final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-            var parent: InviteScanner
-            private var isFinished = false
-
-            init(_ parent: InviteScanner) {
-                self.parent = parent
-            }
-
-            func dataScanner(
-                _ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem],
-                allItems: [RecognizedItem]
-            ) {
-                guard !isFinished else { return }
-                for item in addedItems {
-                    guard case .barcode(let code) = item, let payload = code.payloadStringValue
-                    else { continue }
-                    guard parent.accepts(payload) else {
-                        parent.sawSomethingElse()
-                        continue
-                    }
-                    isFinished = true
-                    dataScanner.stopScanning()
-                    parent.found(payload)
-                    return
-                }
-            }
-
-            func dataScanner(
-                _ dataScanner: DataScannerViewController,
-                becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable
-            ) {
-                parent.stopped()
-            }
-        }
     }
 #endif

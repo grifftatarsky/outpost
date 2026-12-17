@@ -4297,6 +4297,37 @@ show the same six digits, each told which three its person says, and Confirm app
 
 <!-- COPY END 676b4912 -->
 
+<!-- COPY BEGIN f670ef0a [NEEDS HUMAN REVIEW] -->
+
+### Joining has a module of its own, and each app names its own tap service
+
+**PROPOSED.** The pieces that join two people, apart from the screens, are one library,
+`CarpenterJoining`, which depends on `CarpenterKit` and nothing else in the package. It carries the
+tap transport (`TapSwapper`), the coordinator that runs a tap for the app (`TappingCoordinator`),
+QR drawing (`QRCode`), and the scanner with the camera check (`QRCodeScanner`, `CameraAccess`). None
+of it carries a palette, a font or a word a member reads. `CarpenterUI` wraps it in this app's look,
+and the app hands the coordinator a code and takes what arrives.
+
+The Bonjour service type is a required argument of the transport and of the coordinator, with no
+default. This app passes `_tapswap._tcp`, the value it always used and the one in its
+`NSBonjourServices`. Two apps that shared a value would find each other's phones and swap codes
+neither could read.
+
+Each piece exists only where the system can do it: the transport and the scanner on iPhone, QR
+drawing on iPhone and the Mac, and the coordinator everywhere, because its transport is handed in.
+The module builds for iOS, macOS and watchOS.
+
+**Cost:** one more product to link, and an app that adds tapping must list its own service type in
+`NSBonjourServices` and carry the Local Network and Nearby Interaction usage strings itself.
+
+**What would change it:** a second app that needs the screens as well, which would argue for moving
+the copy and palette out of `CarpenterUI` rather than growing this module.
+
+**Built.** `TappingCoordinatorTests` and `QRCodeTests` hold the coordinator and the drawing on the
+Mac. Nothing here has run on two phones.
+
+<!-- COPY END f670ef0a -->
+
 <!-- COPY BEGIN d09e6aaf [NEEDS HUMAN REVIEW] -->
 
 ### The app lock is a code the phone counts, not a key that encrypts

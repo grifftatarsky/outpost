@@ -1,3 +1,4 @@
+import CarpenterJoining
 @testable import CarpenterUI
 import Testing
 
