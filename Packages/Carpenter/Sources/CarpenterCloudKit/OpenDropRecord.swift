@@ -39,7 +39,13 @@ enum OpenDropRecord {
     }
 
     static func note(leftUnread record: CKRecord) -> OpenDropNote {
-        OpenDropNote(record: record.recordID.recordName, fields: [:], storedAt: record.creationDate ?? .distantPast)
+        OpenDropNote(
+            record: record.recordID.recordName, fields: record.recordType == type ? [:] : overTheTripWire(record.recordType),
+            storedAt: record.creationDate ?? .distantPast)
+    }
+
+    private static func overTheTripWire(_ type: String) -> [String: PacketField] {
+        [type: .dataList([Data(count: OpenDropRules.tripBytes + 1)])]
     }
 
     private static func everyField(of record: CKRecord) -> [String: PacketField] {
