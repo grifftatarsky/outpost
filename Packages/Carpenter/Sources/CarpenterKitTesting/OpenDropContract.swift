@@ -13,6 +13,11 @@ public struct OpenDropContractBreach: Error, CustomStringConvertible, Sendable {
     public var description: String { "\(rule.rawValue) broken (\(rule.promise)): \(saw)" }
 }
 
+public protocol OpenDropForger: Sendable {
+    func forgeOpenDropRecord(named name: String, fields: [String: PacketField], into drop: PairLink, in pairs: Pairs)
+        async throws
+}
+
 public enum OpenDropContract {
     public typealias Store = any Mailbox & OpenDropMailbox
 
@@ -27,6 +32,7 @@ public enum OpenDropContract {
         case d8 = "D8"
         case d9 = "D9"
         case d10 = "D10"
+        case d11 = "D11"
 
         public var promise: String {
             switch self {
@@ -40,6 +46,8 @@ public enum OpenDropContract {
             case .d8: "nothing in a drop is listed by sentPackets, fetched by fetch, or counted as a space"
             case .d9: "what the owner learns of a participant is an account name and nothing else"
             case .d10: "whether a participant can delete another participant's note is recorded, not promised"
+            case .d11:
+                "the owner reads every record in the drop: one with a field missing, of another type or extra comes back with no kind and its whole stored size"
             }
         }
 
@@ -94,6 +102,12 @@ public enum OpenDropContract {
                 [
                     .owner { try await $0.makeWriteAndPassTheLink() },
                     .participant { try await $0.joinWriteAndSayWhoIAm() },
+                ]
+            case .d11:
+                [
+                    .owner { try await $0.makeAndPassTheLink() },
+                    .participant { try await $0.forgeMalformedRecords() },
+                    .owner { try await $0.readEveryForgedRecordWhole() },
                 ]
             }
         }
@@ -327,6 +341,25 @@ actor DropSide {
         }
     }
 
+    func readEveryForgedRecordWhole() async throws {
+        let forged = Dictionary(
+            uniqueKeysWithValues: try await theirs("forged").split(separator: "\n").compactMap { line -> (String, Int)? in
+                let parts = line.split(separator: " ").map(String.init)
+                guard parts.count == 2, let bytes = Int(parts[1]) else { return nil }
+                return (parts[0], bytes)
+            })
+        let read = try await store.readOwnOpenDrop(invite, in: pairs)
+        for (name, bytes) in forged {
+            guard let note = read.first(where: { $0.name == name }) else { throw breach("did not read the forged record \(name)") }
+            guard note.kind == OpenDropWire.malformed, note.sealed.isEmpty else {
+                throw breach("read the forged record \(name) as a note of kind \(note.kind)")
+            }
+            guard OpenDropRules.weigh(note) >= bytes else {
+                throw breach("weighed the forged record \(name) at \(OpenDropRules.weigh(note)) bytes, under the \(bytes) it holds")
+            }
+        }
+    }
+
     func makeAndFindNoPacketOrSpace() async throws {
         let them = try MailboxContract.someone(for: identity)
         let pairs = Pairs.of(them)
@@ -413,6 +446,30 @@ actor DropSide {
         try await afterWrite()
         try await postNote(mine)
         try await post(try await store.account(in: pairs), as: "account")
+    }
+
+    func forgeMalformedRecords() async throws {
+        guard let forger = store as? any OpenDropForger else { throw breach("cannot write a record of its own making") }
+        let link = try await theirLink()
+        _ = try await store.readTheirOpenDrop(link, in: pairs)
+        let blob = Data(repeating: 5, count: 2_000)
+        let records: [(name: String, fields: [String: PacketField], bytes: Int)] = [
+            ("claim-nokind", [OpenDropWire.sealed: .data(blob)], 2_000),
+            ("claim-datakind", [OpenDropWire.kind: .data(Data(OpenDropWire.claim.utf8)), OpenDropWire.sealed: .data(blob)], 2_005),
+            ("claim-textsealed", [OpenDropWire.kind: .string(OpenDropWire.claim), OpenDropWire.sealed: .string("x")], 6),
+            (
+                "claim-extra",
+                [
+                    OpenDropWire.kind: .string(OpenDropWire.claim), OpenDropWire.sealed: .data(Data(count: 8)),
+                    "padding": .data(Data(repeating: 6, count: 20_000)),
+                ], 20_020
+            ),
+        ]
+        for record in records {
+            try await forger.forgeOpenDropRecord(named: record.name, fields: record.fields, into: link, in: pairs)
+        }
+        try await afterWrite()
+        try await post(records.map { "\($0.name) \($0.bytes)" }.joined(separator: "\n"), as: "forged")
     }
 
     // MARK: Either side

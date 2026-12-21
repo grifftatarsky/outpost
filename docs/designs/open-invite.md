@@ -20,8 +20,9 @@ iCloud zone, "Build with limits". The guarantees and limits below are that doc's
 are **approved with the doc**. Two more, marked PROPOSED, were added while cutting the work into
 tickets and wait on his yes.
 
-Status: being built in three parts. M35 builds the values, the seals and the drop's seam with its fake;
-M56 builds the session on them; M57 puts the drop on iCloud. Nothing here has run over iCloud.
+Status: being built in three parts. M35 built the values, the seals and the drop's seam with its fake.
+M56 built the session on them, and every test named below for M35 and M56 runs under `swift test`
+against the in-memory drop. M57 puts the drop on iCloud. Nothing here has run over iCloud.
 
 <!-- COPY END 6a94af2d -->
 
@@ -39,7 +40,7 @@ suite runs under `swift test`; a `Live` or `CloudKit` suite needs the rig.
 | 3 | **The plain link is a bearer token.** Whoever opens a Send a Link first joins in place of the intended person; nothing ties it to a person. | `OpenInviteGuaranteeTests.whoeverOpensAPlainLinkFirstJoins` (M56) |
 | 4 | **A secure link needs both matches.** Nobody joins through a Send a Secure Link unless both phones showed the same phrase and both people pressed They Match. A mismatch on either side kills the link. | `OpenInviteGuaranteeTests.nobodyJoinsUntilBothPressMatch`, `theOpenerMayMatchFirst`, `bothPhonesShowTheSamePhrase`, `eitherRefusalLeavesTheLinkSpentAndNobodyIn` (M56) |
 | 5 | **The compare cannot be steered.** Somebody who intercepted the link, or swapped its contents, cannot pass the compare: the phrase covers both people's keys and a nonce committed before the inviter signed. They can still burn the link by opening it first. | `OpenInviteValueTests.aReplyWhoseNonceDoesNotOpenTheCommitmentGivesNoPhrase`, `changingAnyFieldOfTheLinkBreaksItsSignature`, `aSecretThatIsNotTheClaimKeysFailsVerification` (M35); `anInterceptorsPhraseIsNotTheIntendedPersons`, `aReplyWithAnotherNonceIsIgnored` (M56) |
-| 6 | **Rescind.** After a rescind no new opener can claim, and an opener already answered is stopped if the making device rescinds before their confirmation is relayed. An opener already in is in; removal is the way out. | `OpenInviteGuaranteeTests.afterARescindANewOpenerGetsNothing`, `anAnsweredOpenerIsStoppedIfTheRescindComesBeforeTheirConfirmation`, `anOpenerAlreadyInMakesRescindThrowAlreadyInTheRoom` (M56) |
+| 6 | **Rescind.** After a rescind no new opener can claim, and an opener already answered is stopped if the making device rescinds before their confirmation is relayed. An opener already in is in; removal is the way out. | `OpenInviteGuaranteeTests.afterARescindANewOpenerGetsNothing`, `anAnsweredOpenerIsStoppedIfTheRescindComesBeforeTheirConfirmation`, `anOpenerAlreadyInMakesRescindThrowAlreadyInTheRoom`, `aRescindThatFailsToDeleteTheZoneStillStopsTheOpener`, `aRequestThatLandsAfterARescindIsTakenBack` (M56) |
 | 7 | **One day.** Nothing joins through a link after its end: both phones refuse it, the attestation ends at the same moment, and the relay refuses a lapsed attestation. | `OpenInviteValueTests.aLinkPastItsEndIsRefused`, `aLinkClaimingMoreThanADayIsRefused`, `theAttestationLifetimeIsTheLinksEnd` (M35); `nothingJoinsAfterTheEnd`, `aMatchAfterTheEndIsRefused` (M56) |
 | 8 | **What the opener learns before joining.** The room's id, the inviter's id, keys and iCloud user record name, the drop's address, the end time and the mode. No list name, no members, no names, no pictures, no content. | `OpenInviteWireTests.theLinkCarriesExactlyTheseKeys`, `theLinkIsUnderTwoThousandCharacters` (M35); `theOpenerLearnsNoNameNoMemberAndNoContent` (M56) |
 | 9 | **What members learn about the opener.** The same as for a code invite: a join request and a join confirmation with the opener's id and keys. Nothing records that a link was used. | `OpenInviteGuaranteeTests.membersSeeTheSameEntriesAsForACode` (M56); `LiveOpenDropContractTests` D9 (M57, on two accounts) |
@@ -64,9 +65,9 @@ the zone and can always delete it.
 | # | Limit | Tests that try to break it |
 |---|---|---|
 | L1 | **One link, one zone, one claim.** The zone is deleted as soon as the first valid claim is answered and that answer is read, at rescind, and at 24 hours, by any device of the inviter, not only the one that made it. | `OpenInviteLimitTests.theZoneGoesOnceTheAnswerIsRead`, `theZoneGoesAtRescind`, `theZoneGoesAtTheEndOnTheMaker`, `theZoneGoesAtTheEndOnADeviceThatNeverSawTheLink`, `theZoneGoesOnceTheOpenerIsIn` (M56); `CloudKitOpenDropTests.aSecondDeviceOnTheAccountDeletesTheDropAndTheFirstFindsItGone` (M57) |
-| L2 | **Nothing but sealed notes.** The zone never contains list data, names or pictures. A claim is one record of one type with two fixed fields, at most 4,096 bytes, with no assets. | `OpenInviteValueTests.theLargestOrdinaryClaimSealsUnderTheCeiling`, `anAnswerAndAReplySealUnderTheCeiling`, `OpenDropFakeContractTests.d4ANoteOverTheCeilingIsRefusedBeforeAnythingIsStored` (M35); `anOrdinaryOpenerWritesOneNote` (M56); `CloudKitOpenDropTests.aNoteOverTheCeilingIsRefusedBeforeWriting`, `aRecordOfAnotherTypeIsDeletedUnread` (M57) |
-| L3 | **A sweep on every sync round.** The inviter's device deletes every record that is not a well-formed claim or its own answer. | `OpenInviteLimitTests.everyRoundDeletesWhatIsNotAClaimOrTheMakersAnswer`, `afterTheSpendOnlyTheTakenClaimStays` (M56); `OpenDropFakeContractTests.d6TheOwnerRemovesOnlyTheNotesItNames` (M35) |
-| L4 | **A trip wire.** If a sweep finds more than 20 records or more than 262,144 bytes in the zone, the device deletes the zone; the link is dead and the inviter is told to make a new one. | `OpenInviteLimitTests.twentyOneNotesKillTheLink`, `twentyNotesDoNot`, `overTwoHundredFiftySixKilobytesKillsTheLink`, `exactlyTwoHundredFiftySixKilobytesDoesNot`, `aTrippedLinkWithAnAnswerRescindsIt` (M56) |
+| L2 | **Nothing but sealed notes.** The zone never contains list data, names or pictures. A claim is one record of one type with two fixed fields, at most 4,096 bytes, with no assets. | `OpenInviteValueTests.theLargestOrdinaryClaimSealsUnderTheCeiling`, `anAnswerAndAReplySealUnderTheCeiling`, `OpenDropFakeContractTests.d4ANoteOverTheCeilingIsRefusedBeforeAnythingIsStored` (M35); `anOrdinaryOpenerWritesOneNote`, `losersDoNotWriteTheirClaimsAgain` (M56); `CloudKitOpenDropTests.aNoteOverTheCeilingIsRefusedBeforeWriting`, `aRecordOfAnotherTypeIsDeletedUnread` (M57) |
+| L3 | **A sweep on every sync round.** The inviter's device deletes every record that is not a well-formed claim or its own answer. | `OpenInviteLimitTests.everyRoundDeletesWhatIsNotAClaimOrTheMakersAnswer`, `afterTheSpendOnlyTheTakenClaimStays`, `malformedRecordsAreSwept` (M56); `OpenDropFakeContractTests.d6TheOwnerRemovesOnlyTheNotesItNames` (M35), `d11EveryRecordIsReadWhole` (M56) |
+| L4 | **A trip wire.** If a sweep finds more than 20 records or more than 262,144 bytes in the zone, the device deletes the zone; the link is dead and the inviter is told to make a new one. | `OpenInviteLimitTests.twentyOneNotesKillTheLink`, `twentyNotesDoNot`, `overTwoHundredFiftySixKilobytesKillsTheLink`, `exactlyTwoHundredFiftySixKilobytesDoesNot`, `aTrippedLinkWithAnAnswerRescindsIt`, `twentyOneMalformedRecordsKillTheLink`, `anExtraFieldCountsTowardTheBytes` (M56) |
 | L5 | **Three live links per person.** Making a fourth is refused until one ends. | `OpenInviteLimitTests.aFourthLinkIsRefused`, `aLinkThatEndsFreesItsPlace`, `theCountIsThePersonsAcrossDevices` (M56) |
 
 What is left, as the doc says: the limits run when one of the inviter's devices syncs. Between syncs,
@@ -115,3 +116,93 @@ checkout while it changes. So:
 - "First" is the read order, not iCloud's record time (b above).
 
 <!-- COPY END 0eb1e667 -->
+
+<!-- COPY BEGIN a9c33d17 [NEEDS HUMAN REVIEW] -->
+
+## The session, as built (M56)
+
+> **Built, unproven on iCloud.** Everything below runs against the in-memory drop under `swift test`.
+> No drop exists in anybody's iCloud until M57.
+
+**The calls.** `AppSession.makeOpenInvite(in:mode:scheme:through:)` makes the drop, issues the link
+under the drop's id, saves it as `waiting` and only then returns the link; if issuing or saving fails
+it deletes the drop. `takeOpenInvite(from:scheme:through:)` checks the link, joins the drop by reading
+it, makes a fresh code, signs and seals the claim, saves it as `claimed` and writes it.
+`rescindOpenInvite(_:through:)` deletes the drop from any of the inviter's devices. On the making
+device it first saves `rescinded` and takes back an invitation the link issued that has not let anybody
+in, both on this device alone, and only then deletes the drop; a delete that fails throws, and the
+invitation is already taken back.
+`confirmOpenInviteMatch` and `refuseOpenInviteMatch` are the two buttons of a secure link, on either
+phone. `openInviteStatus`, `takenOpenInviteStatus`, `openInvites(in:)` and `openInviteLink` are what a
+screen reads; the status is worked out from the stored stage and the room's roster each time, never
+stored.
+
+**What a round does.** Before what is owed, on a full round only, the making device takes back every
+invitation a closed link issued that the room still shows as open: rescinded or tripped, or ended or
+refused before the link's end. It does this before any confirmation is relayed, and every round, until
+the roster shows the invitation closed; that also covers a join request that lands after a rescind,
+or a take-back that failed once. After what is owed, one settle at a time:
+
+1. The making device, for each link it made: a drop it did not delete itself is gone, so the link is
+   ended (past its end) or rescinded (before it), and an invitation it issued that has not let anybody
+   in is taken back. Past the end, it ends the link and deletes the drop. Once the person is in, it
+   deletes the drop.
+2. Otherwise it reads the drop, every record in it: one with a field missing, of another type or
+   extra comes back with no kind and its whole stored size. More than 20 records or more than 262,144
+   bytes, counting every field, trips the link. Then
+   the sweep: while waiting, it keeps only well-formed claims (the right name, kind and size, opening
+   under this invite, a proof that verifies, a name that is the claim's hash, a code that is not its
+   own or a member's); once spent, only the taken claim's note and its own answer, each at most 4,096
+   bytes. Everything else goes in one sweep.
+3. While waiting, it spends the link on the kept claim whose name sorts first, and saves that before
+   anything else. From spent, it issues today's invitation (a plain link appends the join request at
+   once; a secure link signs and appends nothing), saves it, writes the answer, and saves `answered`.
+   From answered, a reply signed by the claim's code keys means the answer was read: it saves that,
+   then deletes the drop. In a secure link the reply's nonce must open the commitment, or the reply is
+   ignored.
+4. Any device of the inviter deletes a drop whose iCloud open time is more than a day and ten minutes
+   old, whether it made it or not.
+5. The opener's phone, for each link it took: a drop that is gone before an answer ends its part
+   (`gone`). An answer is taken only if it names this member, is signed with the link's keys, is for
+   the link's room, answers this claim's code and ends no later than the link. Then it writes the
+   reply over its own claim, leaves the drop, and in a plain link takes the invitation with today's
+   `redeem`. A claim somebody deleted is written again, but only while the drop holds no answer: once
+   any answer is there the link is spent, and an opener who lost waits for the drop to go (`gone`)
+   rather than write its claim again every round.
+
+**Taken by Claude while building, PROPOSED.** Each is a default, not a constraint.
+
+- A spent mark that cannot be saved leaves the link dead, the same as a restart between the spend and
+  the answer. The other way puts the link back to waiting in memory, so a disk that failed once does
+  not cost the link; it was not taken because one rule is easier to show safe than two.
+- Closing a link before its end (rescind, a drop gone, the trip wire, a dead link) takes back an
+  invitation the room shows as open whose joiner and commitment are the taken claim's, even when the
+  device lost the copy it issued. A link that simply ends writes nothing: the invitation lapses at the
+  same moment.
+- The opener keeps the signed claim, not the link's secret, so it can write the same claim again. The
+  making device keeps the secret, so it can show the link again; `openInviteLink` returns it only
+  while the link is waiting.
+- The opener joins the drop before saving anything, so a drop that is refused or gone saves nothing.
+  A claim write that fails for any other reason is kept and written again on the next round.
+- `OpenInvite.issue` gained an overload that takes the id, because the drop must exist before the
+  link can name it and the drop is named after the link's id.
+
+**For M57.** The iCloud read of a drop has to bring back whole records, every field, and their size,
+the way `OpenDropNote(record:fields:storedAt:)` reads them. A fetch that names only `kind` and
+`sealed` in its desired keys sees a record with an extra field as a small note, and the trip wire
+never counts the rest. `OpenDropContract` rule D11 checks this through `OpenDropForger`, which the
+iCloud test store has to conform to.
+
+**For the owner.** In a secure link neither phone tells the other about They Do Not Match: the drop is
+deleted once the reply is read, as the limit says, so there is nowhere to write it. Each side learns
+the other's "no" only when the link ends. And the inviter's other devices can rescind a link, by
+deleting its drop, but cannot run its compare or show its status: the link's state lives on the
+device that made it.
+
+**What two tests check, exactly.** `theOpenerLearnsNoNameNoMemberAndNoContent` searches the link, the
+answer and the opener's state file for three shared names, two room names, a message and the other
+members' ids; it sets no picture, so pictures are covered only by the answer carrying none.
+`aSyncPacketIsByteForByteWhatItWas` compares the field names of every packet written during a link
+join with those of a code join; packets are sealed with fresh keys, so their bytes cannot be compared.
+
+<!-- COPY END a9c33d17 -->

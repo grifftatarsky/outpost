@@ -739,3 +739,25 @@ erases itself when it hears of its removal. Revisit if the join request of a rem
 to count.
 
 <!-- COPY END 3a94e320 -->
+
+<!-- COPY BEGIN fad12ceb [NEEDS HUMAN REVIEW] -->
+
+## Three questions the open-link session left
+
+- **Two links made at the same moment can make a fourth.** `makeOpenInvite` counts the person's live
+  drops and then makes one. Two devices of the same person making a link in the same second can both
+  count two and both make one. Counting again after making, and deleting the new drop when the count
+  is over, would close it on one device and nearly close it across two, for one more iCloud call per
+  link. **Recommendation: leave it.** The limit bounds what the person's own devices do to their own
+  iCloud, and the worst case is one extra link for a day.
+- **The inviter's other devices can rescind a link but not see it.** A link's state lives on the
+  device that made it, so another device can delete a drop by its id but has no list of links, no
+  status and no compare. Showing them would mean syncing the made links between the member's devices,
+  which the approved design does not do. **Recommendation: leave it** until a screen asks for it.
+- **A secure link's "no" reaches the other phone only when the link ends.** The drop is deleted once
+  the reply is read, as the limit says, so there is nowhere to write a refusal; each side sees the
+  link end at its 24 hours. Writing the refusal into the room is not possible either, since the opener
+  is not in it. **Recommendation: keep it**, and have the screens say that a refused link ends on its
+  own.
+
+<!-- COPY END fad12ceb -->

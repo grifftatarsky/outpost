@@ -71,6 +71,8 @@ struct PersistedState: Codable, Equatable, Sendable {
     var codeClaims: [CodeClaim] = []
     var acceptedInvitations: [AcceptedInvitation] = []
     var phraseNonces: [String: Data] = [:]
+    var openInvitesMade: [OpenInviteMade] = []
+    var openInvitesTaken: [OpenInviteTaken] = []
     var wantsWhatWasSaid = false
     var siblingMail = SiblingMail()
 
@@ -121,6 +123,8 @@ struct PersistedState: Codable, Equatable, Sendable {
             try container.decodeIfPresent([AcceptedInvitation].self, forKey: .acceptedInvitations) ?? []
         phraseNonces =
             try container.decodeIfPresent([String: Data].self, forKey: .phraseNonces) ?? [:]
+        openInvitesMade = try container.decodeIfPresent([OpenInviteMade].self, forKey: .openInvitesMade) ?? []
+        openInvitesTaken = try container.decodeIfPresent([OpenInviteTaken].self, forKey: .openInvitesTaken) ?? []
         certificates =
             try container.decodeIfPresent([DeviceCertificate].self, forKey: .certificates) ?? []
         revocations =

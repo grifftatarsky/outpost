@@ -21,9 +21,15 @@ public struct OpenInvite: Hashable, Sendable, Codable {
     public static func issue(
         in room: RoomID, mode: Mode, by identity: Identity, at instant: Date, drop: PairLink
     ) throws -> (invite: OpenInvite, secret: Data) {
+        try issue(UUID(), in: room, mode: mode, by: identity, at: instant, drop: drop)
+    }
+
+    public static func issue(
+        _ id: UUID, in room: RoomID, mode: Mode, by identity: Identity, at instant: Date, drop: PairLink
+    ) throws -> (invite: OpenInvite, secret: Data) {
         let claim = Curve25519.Signing.PrivateKey()
         var invite = OpenInvite(
-            id: UUID(), room: room, inviter: identity.id, inviterKeys: identity.publicKeys, issuedAt: instant,
+            id: id, room: room, inviter: identity.id, inviterKeys: identity.publicKeys, issuedAt: instant,
             expiresAt: instant.addingTimeInterval(OpenDropRules.lifetime), mode: mode,
             claimKey: claim.publicKey.rawRepresentation, drop: drop, signature: Data())
         invite.signature = try identity.sign(invite.signingPayload)

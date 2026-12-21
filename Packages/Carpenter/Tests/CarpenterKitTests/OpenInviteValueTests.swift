@@ -40,6 +40,18 @@ struct OpenInviteValueTests {
     private let fixture = OpenInviteFixture()
     private let now = OpenInviteFixture.now
 
+    @Test("A link issued under the id its drop was made for keeps that id, and its signature covers it")
+    func aLinkIssuedUnderItsDropsIDKeepsIt() throws {
+        let id = UUID()
+        var issued = try OpenInvite.issue(
+            id, in: fixture.room, mode: .firstToOpen, by: fixture.inviter, at: now, drop: OpenInviteFixture.drop)
+        #expect(issued.invite.id == id)
+        _ = try OpenInviteLink(invite: issued.invite, secret: issued.secret).verified(at: now)
+
+        issued.invite.id = UUID()
+        #expect(throws: OpenInviteError.badSignature) { try issued.invite.verify(at: now) }
+    }
+
     @Test("A reply whose nonce does not open the commitment gives no phrase, and the right one gives both sides the same")
     func aReplyWhoseNonceDoesNotOpenTheCommitmentGivesNoPhrase() throws {
         let link = try fixture.link()

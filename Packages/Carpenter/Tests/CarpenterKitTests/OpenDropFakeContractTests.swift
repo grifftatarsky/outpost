@@ -119,9 +119,22 @@ struct OpenDropFakeContractTests {
         #expect(await mailbox.openDropNoteCount(of: invite) == 1)
     }
 
+    @Test("A record with a field missing, of another type or extra is read whole, with no kind")
+    func d11EveryRecordIsReadWhole() async throws {
+        try await OpenDropContract.runBothRoles(.d11, on: InMemoryMailbox(), afterWrite: nothingToWaitFor)
+    }
+
+    @Test("The same holds between two signed-in accounts")
+    func d11HoldsBetweenTwoAccounts() async throws {
+        let mailbox = InMemoryMailbox()
+        try await OpenDropContract.runBothRoles(
+            .d11, owner: mailbox.signedIn(as: "_alice"), participant: mailbox.signedIn(as: "_bob"),
+            afterWrite: nothingToWaitFor)
+    }
+
     @Test("Every rule has a test here")
     func everyRuleIsHeld() {
-        #expect(OpenDropContract.Rule.allCases.count == 10)
+        #expect(OpenDropContract.Rule.allCases.count == 11)
         #expect(OpenDropContract.Rule.allCases.filter { !$0.needsAParticipant } == [.d6, .d8])
     }
 }
