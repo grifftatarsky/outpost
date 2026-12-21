@@ -9,6 +9,7 @@ public enum InviteLink {
     private enum Kind: String {
         case code
         case invite
+        case open
     }
 
     private static let payloadKey = "c"
@@ -22,6 +23,33 @@ public enum InviteLink {
     }
 
     public static func read(_ url: URL, scheme: String) -> Contents? {
+        guard let found = parts(of: url, scheme: scheme) else { return nil }
+
+        switch found.kind {
+        case .code:
+            return (try? JoinerCode.decoded(from: found.payload)).map(Contents.code)
+        case .invite:
+            return (try? Invite.decoded(from: found.payload)).map(Contents.invite)
+        case .open:
+            return nil
+        }
+    }
+
+    public static func url(opening link: OpenInviteLink, scheme: String) throws -> URL {
+        guard !isWeb(scheme) else { throw MembershipError.malformedInvite }
+        return try url(kind: .open, payload: link.encoded(), scheme: scheme)
+    }
+
+    public static func readOpen(_ url: URL, scheme: String) -> OpenInviteLink? {
+        guard !isWeb(scheme), let found = parts(of: url, scheme: scheme), found.kind == .open else { return nil }
+        return try? OpenInviteLink.decoded(from: found.payload)
+    }
+
+    private static func isWeb(_ scheme: String) -> Bool {
+        ["http", "https"].contains(scheme.lowercased())
+    }
+
+    private static func parts(of url: URL, scheme: String) -> (kind: Kind, payload: String)? {
         guard url.scheme?.lowercased() == scheme.lowercased() else { return nil }
 
         let name = url.host() ?? url.pathComponents.first { $0 != "/" }
@@ -31,12 +59,7 @@ public enum InviteLink {
             .queryItems?.first(where: { $0.name == payloadKey })?.value
         else { return nil }
 
-        switch kind {
-        case .code:
-            return (try? JoinerCode.decoded(from: payload)).map(Contents.code)
-        case .invite:
-            return (try? Invite.decoded(from: payload)).map(Contents.invite)
-        }
+        return (kind, payload)
     }
 
     public static func payload(in text: String) -> String {
