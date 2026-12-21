@@ -385,6 +385,8 @@ here first, so the fake cannot be given a rule the real one was never asked.
 | `Mailbox` | a record over `MailboxRules.recordByteCeiling` is refused | accepted any size. The ceiling is the app's own; CloudKit accepted 16MB on 2026-09-14, and `CloudKitMailbox.put` weighs records so both refuse the same thing. |
 | `MediaMailbox` | an upload can be swept only after `MailboxRules.sweepAge` | had no idea when a record was written |
 | `MediaMailbox` | a photo is handed only to an address it was sent to | handed the bytes to anyone |
+| `OpenDropMailbox` | a note over `OpenDropRules.noteByteCeiling` is refused before anything is stored, from either side | new with the seam; `TheFakeIsNoEasierTests` holds it, and the drop's other rules are `OpenDropContract`, run against the fake by `OpenDropFakeContractTests` |
+| `OpenDropMailbox` | a deleted drop answers `gone` to its owner and to whoever holds the link; a refused one answers `unavailable` | new with the seam |
 | `LogStore` | every entry is encoded, and one over the ceiling is refused | held the struct, so a type that failed to serialize passed |
 | `EntrySync` | the feed crosses as bytes | held the struct. This is the one that put every epoch key in CloudKit in the clear for four weeks. |
 | `MediaScreen` | Apple's analyzer refuses to look with screening off, refuses bytes that are not a picture, and refuses a clip that is not on disk | answered all three (fixed 2026-09-17, `TheFakeScreenIsNoEasierTests`) |
@@ -393,7 +395,9 @@ here first, so the fake cannot be given a rule the real one was never asked.
 in a temporary directory. `InMemoryKeychainStore` matches the system keychain on what the app relies
 on, and the one refusal the real keychain has, reading before first unlock, has its own fake.
 
-One fake is harsher than the real thing, and stays that way: `InMemoryMailbox` is one pool where the
+Two fakes are harsher than the real thing, and stay that way. The in-memory drop lets any participant
+change or delete any note, which is what Apple documents for a read-write share and was never measured.
+And `InMemoryMailbox` is one pool where the
 real mailbox is a zone per account, so a test can only ever sweep more than the app would.
 
 <!-- COPY END 43897dc9 -->
