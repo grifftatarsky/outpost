@@ -58,7 +58,7 @@ public enum OpenDropRules {
         note.storedBytes
     }
 
-    static func refuseOverweight(_ note: OpenDropNote) throws {
+    public static func refuseOverweight(_ note: OpenDropNote) throws {
         let weight = weigh(note)
         guard weight <= noteByteCeiling else {
             throw OpenInviteError.tooLarge(bytes: weight, ceiling: noteByteCeiling)
