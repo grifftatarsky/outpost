@@ -166,6 +166,14 @@ struct LiveOpenInviteTests {
             return try await !cloud.ownOpenDrops(in: pairs).contains { $0.invite == tripped.invite.id }
         }
 
+        let foreign = try await ann.makeOpenInvite(in: porch, mode: .firstToOpen, scheme: LiveDrop.scheme, through: cloud)
+        try LivePair.leave(foreign.link.absoluteString, as: "ann-foreign-link")
+        _ = try await LivePair.waitFor("ben-foreign-written")
+        try await LivePair.until("one record of another type to trip the link", ann, through: cloud) {
+            guard ann.openInviteStatus(foreign.invite.id) == .tripped else { return false }
+            return try await !cloud.ownOpenDrops(in: pairs).contains { $0.invite == foreign.invite.id }
+        }
+
         let shed = try await ann.createRoom(named: "Shed")
         let secure = try await ann.makeOpenInvite(in: shed, mode: .compareFirst, scheme: LiveDrop.scheme, through: cloud)
         try LivePair.leave(secure.link.absoluteString, as: "ann-secure-link")
@@ -208,7 +216,6 @@ struct LiveOpenInviteTests {
         let plainZone = try await LiveDrop.joinedZone(of: plainDrop)
         try await LiveDrop.save(
             [
-                LiveDrop.record("junk-packet", type: "SyncPacket", in: plainZone, fields: ["ciphertext": LiveCloudKit.bytes(9_000) as NSData]),
                 LiveDrop.record("claim-nokind", type: OpenDropWire.recordType, in: plainZone, fields: ["sealed": LiveCloudKit.bytes(900) as NSData]),
                 LiveDrop.record("claim-" + String(repeating: "f", count: 64), type: OpenDropWire.recordType, in: plainZone,
                     fields: ["kind": "claim" as NSString, "sealed": LiveCloudKit.bytes(900) as NSData]),
@@ -232,6 +239,14 @@ struct LiveOpenInviteTests {
         }
         try await LiveDrop.save(flood, in: shared)
         try LivePair.leave("flooded", as: "ben-flooded")
+
+        let foreignDrop = try LiveDrop.drop(of: try await LiveDrop.link("ann-foreign-link"))
+        _ = try await cloud.readTheirOpenDrop(foreignDrop, in: pairs)
+        let foreignZone = try await LiveDrop.joinedZone(of: foreignDrop)
+        try await LiveDrop.save(
+            [LiveDrop.record("claim-photo", type: "Attachment", in: foreignZone, fields: ["blob": try LiveDrop.asset(of: 200_000)])],
+            in: shared)
+        try LivePair.leave("written", as: "ben-foreign-written")
 
         let secure = try await ben.takeOpenInvite(
             from: try await LiveDrop.link("ann-secure-link"), scheme: LiveDrop.scheme, through: cloud)

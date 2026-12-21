@@ -153,7 +153,7 @@ struct CloudKitOpenDropTests {
         try await cloud.eraseEveryOpenDrop()
     }
 
-    @Test("A record of another type is read as nothing and deleted unread; one with a field missing is weighed whole")
+    @Test("A record of another type is left unread and weighs over the trip wire; one with a field missing is weighed whole")
     func aRecordOfAnotherTypeIsDeletedUnread() async throws {
         let cloud = try await LiveDrop.fresh()
         let invite = UUID()
@@ -172,7 +172,8 @@ struct CloudKitOpenDropTests {
         #expect(Set(read.map(\.name)) == [honest.name, "claim-packet", "claim-photo", "claim-nokind"])
         for name in ["claim-packet", "claim-photo"] {
             let note = try #require(read.first { $0.name == name })
-            #expect(note.kind == OpenDropWire.malformed && note.sealed.isEmpty && note.storedBytes == 0, "\(name) was read")
+            #expect(note.kind == OpenDropWire.malformed && note.sealed.isEmpty, "\(name) was read")
+            #expect(OpenDropRules.weigh(note) > OpenDropRules.tripBytes, "\(name) did not trip the drop")
         }
         let missing = try #require(read.first { $0.name == "claim-nokind" })
         #expect(missing.kind == OpenDropWire.malformed && missing.sealed.isEmpty)
