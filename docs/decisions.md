@@ -3855,7 +3855,9 @@ What was chosen, while putting the drop on iCloud:
   field. The ticket asked for one read naming `kind` and `sealed` as its fields; that read sees a
   record with an extra field as a small note, and the trip wire would never count the rest (rule D11
   of the drop's contract). Fetching every field of every type instead would download whatever asset a
-  record of another type carries, such as a photo, so other types are left unread.
+  record of another type carries, such as a photo, so other types are left unread. An unread record
+  of another type weighs more than 262,144 bytes, so one of them trips the wire: an honest app writes
+  only `OpenDrop`, and a size the device never downloads cannot be counted toward the limit.
 - A read stops listing after more than 20 records and returns them unread: the trip wire fires on the
   count, so reading further costs the device and changes nothing.
 - An `Open-` zone whose name is not an invite id is deleted when drops are listed. A zone named for an
@@ -3869,9 +3871,9 @@ What was chosen, while putting the drop on iCloud:
   would carry. The live suites forge what Production can hold: an `OpenDrop` with a field missing, and
   records of other types, one with a photo asset.
 
-**Cost:** a record of another type weighs nothing toward the 262,144-byte trip wire. It still counts
-toward the 20 records, and the same round's sweep deletes it. A crash in the second between a drop's
-two saves leaves an empty zone with no share until `eraseEveryOpenDrop` runs.
+**Cost:** a link whose drop holds one record of another type dies at the inviter's next round, the
+same as a flooded one. A crash in the second between a drop's two saves leaves an empty zone with no
+share until `eraseEveryOpenDrop` runs.
 
 **What would change it:** the rig showing the two-step read missing a record, or costing too much; or
 Griff preferring that any device delete a zone with no share, at the price of a link sometimes failing

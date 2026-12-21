@@ -133,8 +133,10 @@ first; any of the inviter's devices deletes a drop past that time.
 
 A drop is read from its change feed, never by a query. The feed is read with no fields, which names
 every record, its type and iCloud's time; then the `OpenDrop` records are fetched whole by name, every
-field, and a record of any other type comes back unread, with no kind and no bytes, for the sweep to
-delete. Reading stops once it has seen more than 20 records, because the trip wire fires on the count.
+field, and a record of any other type comes back unread, with no kind and no bytes, weighing more than
+the trip wire: an honest app writes nothing but `OpenDrop`, so one such record closes the link and
+deletes the zone. Reading stops once it has seen more than 20 records, because the trip wire fires on
+the count.
 Notes come back sorted by name. A drop's open time is its share's creation time on iCloud.
 `CloudKitMailbox.makesOpenDrops` is the switch: set to `false`, making a link throws
 `OpenInviteError.unavailable` before anything is written, and nothing else changes.

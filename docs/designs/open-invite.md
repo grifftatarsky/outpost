@@ -43,7 +43,7 @@ suite runs under `swift test`; a `Live` or `CloudKit` suite needs the rig.
 | 5 | **The compare cannot be steered.** Somebody who intercepted the link, or swapped its contents, cannot pass the compare: the phrase covers both people's keys and a nonce committed before the inviter signed. They can still burn the link by opening it first. | `OpenInviteValueTests.aReplyWhoseNonceDoesNotOpenTheCommitmentGivesNoPhrase`, `changingAnyFieldOfTheLinkBreaksItsSignature`, `aSecretThatIsNotTheClaimKeysFailsVerification` (M35); `anInterceptorsPhraseIsNotTheIntendedPersons`, `aReplyWithAnotherNonceIsIgnored` (M56) |
 | 6 | **Rescind.** After a rescind no new opener can claim, and an opener already answered is stopped if the making device rescinds before their confirmation is relayed. An opener already in is in; removal is the way out. | `OpenInviteGuaranteeTests.afterARescindANewOpenerGetsNothing`, `anAnsweredOpenerIsStoppedIfTheRescindComesBeforeTheirConfirmation`, `anOpenerAlreadyInMakesRescindThrowAlreadyInTheRoom`, `aRescindThatFailsToDeleteTheZoneStillStopsTheOpener`, `aRequestThatLandsAfterARescindIsTakenBack` (M56) |
 | 7 | **One day.** Nothing joins through a link after its end: both phones refuse it, the attestation ends at the same moment, and the relay refuses a lapsed attestation. | `OpenInviteValueTests.aLinkPastItsEndIsRefused`, `aLinkClaimingMoreThanADayIsRefused`, `theAttestationLifetimeIsTheLinksEnd` (M35); `nothingJoinsAfterTheEnd`, `aMatchAfterTheEndIsRefused` (M56) |
-| 8 | **What the opener learns before joining.** The room's id, the inviter's id, keys and iCloud user record name, the drop's address, the end time and the mode. No list name, no members, no names, no pictures, no content. | `OpenInviteWireTests.theLinkCarriesExactlyTheseKeys`, `theLinkIsUnderTwoThousandCharacters` (M35); `theOpenerLearnsNoNameNoMemberAndNoContent` (M56) |
+| 8 | **What the opener learns before joining.** The room's id, the inviter's id, keys and iCloud user record name, the drop's address, the end time and the mode. No list name, no members, no names, no pictures, no content. | `OpenInviteWireTests.theLinkCarriesExactlyTheseKeys`, `theLinkIsUnderTwoThousandCharacters` (M35); `theOpenerLearnsNoNameNoMemberAndNoContent` (M56); `LiveOpenDropContractTests.d9WhatAParticipantSeesOfTheOwner` (M57, not run) |
 | 9 | **What members learn about the opener.** The same as for a code invite: a join request and a join confirmation with the opener's id and keys. Nothing records that a link was used. | `OpenInviteGuaranteeTests.membersSeeTheSameEntriesAsForACode` (M56); `LiveOpenDropContractTests` D9 (M57, on two accounts) |
 | 10 | **Other people's mail.** Nothing written into a drop can touch a pair space, a packet or another invite: the drop is its own zone, and a claim's proof names its invite. | `OpenInviteValueTests.aClaimForAnotherInviteFailsItsProof`, `aNoteSealedForOneInviteOrKindDoesNotOpenAsAnother`, `OpenDropFakeContractTests.d8NothingInADropReachesThePacketsOrSpaces` (M35); `junkInADropTouchesNoPacketOrSpace`, `aClaimForAnotherLinkIsDeleted` (M56); `CloudKitOpenDropTests.aDropIsNeverAPairSpace` (M57) |
 | 11 | **Old flows.** Codes, invites, pair spaces, Tap Swap and their wire formats are unchanged. | `OpenInviteWireTests.anOpenLinkReadsAsNothingThroughTheOldReader`, `codeAndInviteLinksReadExactlyAsBefore`, and the existing `InviteLinkTests` and `TappingPhonesTests` unchanged (M35); `aSyncPacketIsByteForByteWhatItWas` (M56) |
@@ -66,7 +66,7 @@ the zone and can always delete it.
 | # | Limit | Tests that try to break it |
 |---|---|---|
 | L1 | **One link, one zone, one claim.** The zone is deleted as soon as the first valid claim is answered and that answer is read, at rescind, and at 24 hours, by any device of the inviter, not only the one that made it. | `OpenInviteLimitTests.theZoneGoesOnceTheAnswerIsRead`, `theZoneGoesAtRescind`, `theZoneGoesAtTheEndOnTheMaker`, `theZoneGoesAtTheEndOnADeviceThatNeverSawTheLink`, `theZoneGoesOnceTheOpenerIsIn` (M56); `CloudKitOpenDropTests.aSecondDeviceOnTheAccountDeletesTheDropAndTheFirstFindsItGone` (M57) |
-| L2 | **Nothing but sealed notes.** The zone never contains list data, names or pictures. A claim is one record of one type with two fixed fields, at most 4,096 bytes, with no assets. | `OpenInviteValueTests.theLargestOrdinaryClaimSealsUnderTheCeiling`, `anAnswerAndAReplySealUnderTheCeiling`, `OpenDropFakeContractTests.d4ANoteOverTheCeilingIsRefusedBeforeAnythingIsStored` (M35); `anOrdinaryOpenerWritesOneNote`, `losersDoNotWriteTheirClaimsAgain` (M56); `CloudKitOpenDropTests.aNoteOverTheCeilingIsRefusedBeforeWriting`, `aRecordOfAnotherTypeIsDeletedUnread` (M57) |
+| L2 | **Nothing but sealed notes.** The zone never contains list data, names or pictures. A claim is one record of one type with two fixed fields, at most 4,096 bytes, with no assets. | `OpenInviteValueTests.theLargestOrdinaryClaimSealsUnderTheCeiling`, `anAnswerAndAReplySealUnderTheCeiling`, `OpenDropFakeContractTests.d4ANoteOverTheCeilingIsRefusedBeforeAnythingIsStored` (M35); `anOrdinaryOpenerWritesOneNote`, `losersDoNotWriteTheirClaimsAgain` (M56); `CloudKitOpenDropTests.aNoteOverTheCeilingIsRefusedBeforeWriting`, `aRecordOfAnotherTypeIsDeletedUnread`, `OpenDropRecordTests.aRecordOfAnotherTypeTripsTheDrop` (M57) |
 | L3 | **A sweep on every sync round.** The inviter's device deletes every record that is not a well-formed claim or its own answer. | `OpenInviteLimitTests.everyRoundDeletesWhatIsNotAClaimOrTheMakersAnswer`, `afterTheSpendOnlyTheTakenClaimStays`, `malformedRecordsAreSwept` (M56); `OpenDropFakeContractTests.d6TheOwnerRemovesOnlyTheNotesItNames` (M35), `d11EveryRecordIsReadWhole` (M56) |
 | L4 | **A trip wire.** If a sweep finds more than 20 records or more than 262,144 bytes in the zone, the device deletes the zone; the link is dead and the inviter is told to make a new one. | `OpenInviteLimitTests.twentyOneNotesKillTheLink`, `twentyNotesDoNot`, `overTwoHundredFiftySixKilobytesKillsTheLink`, `exactlyTwoHundredFiftySixKilobytesDoesNot`, `aTrippedLinkWithAnAnswerRescindsIt`, `twentyOneMalformedRecordsKillTheLink`, `anExtraFieldCountsTowardTheBytes` (M56) |
 | L5 | **Three live links per person.** Making a fourth is refused until one ends. | `OpenInviteLimitTests.aFourthLinkIsRefused`, `aLinkThatEndsFreesItsPlace`, `theCountIsThePersonsAcrossDevices` (M56) |
@@ -241,7 +241,8 @@ that hold nothing anybody wants.
 
 1. **A non-owner joins a zone-wide share with public read-write permission and writes into it**
    (the design doc's section 9, first item; contract rules D2, D3, D5, D7).
-2. **What a public participant reveals to the owner** (section 9, second item; D9; guarantee 9).
+2. **What a public participant reveals to the owner, and what the owner's share reveals to the
+   participant before and after joining** (section 9, second item; D9; guarantees 8 and 9).
 3. **Whether a participant can delete another's record** (section 9, third item; D10). This changes
    only what section 5 says about burning; the design does not depend on the answer. Two accounts
    measure the owner's note only; another participant's note needs a third account.
@@ -264,7 +265,8 @@ The steps:
    `LiveOpenInviteTests ann ben`, and prints the commit it ran.
 4. Read the result lines: `LiveOpenDropContractTests, alice: passed`, `LiveOpenDropContractTests, bob:
    passed`, the same for `LiveOpenInviteTests`, and `one account: passed`. Read
-   `/tmp/outpost-rig-exchange/live-pair/<run>/participant-seen` (every identity field `nil`) and
+   `/tmp/outpost-rig-exchange/live-pair/<run>/participant-seen` and `owner-seen` (every identity
+   field `nil` in both) and
    `participant-delete` (iCloud's answer, to be written into the design doc's section 5 and
    [the decisions](../decisions.md)).
 5. Before any build that makes links ships: deploy the development schema to Production for the
@@ -276,8 +278,8 @@ The steps:
    sealed by the app either way.
 
 **If a proof fails.** If step 4 shows the participant cannot join or write (proof 1), or that a name,
-email address or phone number reaches the owner (proof 2), set `CloudKitMailbox.makesOpenDrops` to
-`false` in one commit. Making a link then throws `OpenInviteError.unavailable` before any zone exists,
+email address or phone number reaches the owner or the opener (proof 2), set
+`CloudKitMailbox.makesOpenDrops` to `false` in one commit. Making a link then throws `OpenInviteError.unavailable` before any zone exists,
 and codes, invites, pair spaces and Tap Swap are untouched. Links already sent end within a day. If an
 ADP account refuses to make the share (step 6), making a link already throws `unavailable` for that
 account alone. If proof 3 shows participants can delete each other's notes, nothing changes in the

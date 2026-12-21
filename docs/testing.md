@@ -448,9 +448,12 @@ Written and never run; nothing about the drop on iCloud is verified until they p
 
 | Suite | Accounts | What it puts on the real wire |
 |---|---|---|
-| `CloudKitOpenDropTests` | one | the drop's contract rules D1, D5, D6 and D8 from the owner's side; the zone's name and its share's public read-write permission, with no title; the ceiling refused before writing, from either side; notes in name order; a record of another type left unread and deleted, one with a field missing weighed whole; the share never swept; a misnamed `Open-` zone deleted; a second `CloudKitMailbox` on the account deleting the drop and the first finding it gone |
-| `LiveOpenDropContractTests` | two, `alice` and `bob` | rules D1, D2, D3, D4, D5 and D7 between two accounts; D9, what the owner's share shows of the participant, left as `participant-seen` and failed if a name, email address or phone number shows; D10, whether the participant can delete the owner's note, left as `participant-delete` and not asserted |
-| `LiveOpenInviteTests` | two, `ann` and `ben` | two real sessions: junk written into a plain link's drop and swept by the inviter's round, the plain link opened and the opener in the room with the drop gone, a flooded drop tripping its link, and a secure link whose two phrases are left in the exchange folder and compared before either side presses They Match |
+| `CloudKitOpenDropTests` | one | the drop's contract rules D1, D5, D6 and D8 from the owner's side; the zone's name and its share's public read-write permission, with no title; the ceiling refused before writing, from either side; notes in name order; a record of another type left unread and weighing over the trip wire, one with a field missing weighed whole; the share never swept; a misnamed `Open-` zone deleted; a second `CloudKitMailbox` on the account deleting the drop and the first finding it gone |
+| `LiveOpenDropContractTests` | two, `alice` and `bob` | rules D1, D2, D3, D4, D5 and D7 between two accounts; D9, what the owner's share shows of the participant, left as `participant-seen`, and what the participant sees of the owner through the share's metadata before and after joining, left as `owner-seen`, each failed if a name, email address or phone number shows; D10, whether the participant can delete the owner's note, left as `participant-delete` and not asserted |
+| `LiveOpenInviteTests` | two, `ann` and `ben` | two real sessions: malformed `OpenDrop` records written into a plain link's drop and swept by the inviter's round, the plain link opened and the opener in the room with the drop gone, a flooded drop tripping its link, one record of another type, carrying a photo, tripping a third, and a secure link whose two phrases are left in the exchange folder and compared before either side presses They Match |
+
+`OpenDropRecordTests` runs in the app suite without an account: a record of any other type is left
+unread and weighs over the trip wire on its own.
 
 `Scripts/smoke-two-accounts.sh` runs the first with the one-account suite and the other two a side on
 each simulator. The exchange folder is `/tmp/outpost-rig-exchange/live-pair/<run>/`.
