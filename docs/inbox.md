@@ -548,15 +548,3 @@ machine's load. See [how the suite holds up](testing.md#how-the-package-suite-ho
   worth fixing or the test's bound is too tight has not been decided.
 
 <!-- COPY END 3e52ab28 -->
-
-<!-- COPY BEGIN 6fa7e7c7 [NEEDS HUMAN REVIEW] -->
-
-## An open link's drop, for whoever puts it on iCloud, noticed 2026-12-21
-
-- **The sweep and the trip wire can only count what the reader returns.** `LocalDropStore` returns a
-  note only when it has both a `kind` string and a `sealed` blob, so a record a modified app writes
-  with other fields, or none, is never seen, never swept and never weighed. The fake's hooks always
-  write both fields, so no test meets one. The iCloud drop should return every record in the zone,
-  with whatever fields it has, so the sweep deletes it and the trip wire counts it.
-
-<!-- COPY END 6fa7e7c7 -->

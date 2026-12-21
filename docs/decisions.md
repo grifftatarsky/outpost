@@ -3811,8 +3811,8 @@ change or delete mail to anybody, and each pair space is still read by its one n
 number reaches the inviter, or that iCloud will not let a non-owner join and write.
 
 **Status: being built.** The values, the seals and the drop's seam with its fake are in the package
-(M35), and the session runs on them against the in-memory drop (M56); the CloudKit drop (M57) is not
-started. Nothing has run over iCloud.
+(M35), the session runs on them against the in-memory drop (M56), and the CloudKit drop is built with
+its live suites written (M57). None of those suites has run, so nothing has run over iCloud.
 
 <!-- COPY END faad2b46 -->
 
@@ -3841,6 +3841,43 @@ putting the stage back in memory and showing that a second claim can never be an
 Details and tests are in [the design](designs/open-invite.md#the-session-as-built-m56).
 
 <!-- COPY END a1d71778 -->
+
+<!-- COPY BEGIN b87afd1e [NEEDS HUMAN REVIEW] -->
+
+### The iCloud drop reads its own record type whole and leaves every other type unread
+
+**PROPOSED 2026-12-21 by Claude** — a default, not a constraint. He has not ruled on this.
+
+What was chosen, while putting the drop on iCloud:
+
+- A drop is read in two steps. The zone's change feed, from no token and with no fields, names every
+  record, its type and iCloud's time. Then the `OpenDrop` records are fetched whole by name, every
+  field. The ticket asked for one read naming `kind` and `sealed` as its fields; that read sees a
+  record with an extra field as a small note, and the trip wire would never count the rest (rule D11
+  of the drop's contract). Fetching every field of every type instead would download whatever asset a
+  record of another type carries, such as a photo, so other types are left unread.
+- A read stops listing after more than 20 records and returns them unread: the trip wire fires on the
+  count, so reading further costs the device and changes nothing.
+- An `Open-` zone whose name is not an invite id is deleted when drops are listed. A zone named for an
+  invite that has no share is neither listed nor deleted: either another of the member's devices is
+  between its two saves this second, or a crash left it there, holding nothing and reachable by no
+  link. Deleting it would break a link being made at that moment.
+- Deleting a drop that is already gone succeeds, and so does leaving one.
+- The live suites do not run contract rule D11 on iCloud. Its forged records give `kind` as bytes and
+  add a field the schema lacks. iCloud is expected to refuse the first (not measured), and in
+  development the second adds a field to the development schema, which a later deploy to Production
+  would carry. The live suites forge what Production can hold: an `OpenDrop` with a field missing, and
+  records of other types, one with a photo asset.
+
+**Cost:** a record of another type weighs nothing toward the 262,144-byte trip wire. It still counts
+toward the 20 records, and the same round's sweep deletes it. A crash in the second between a drop's
+two saves leaves an empty zone with no share until `eraseEveryOpenDrop` runs.
+
+**What would change it:** the rig showing the two-step read missing a record, or costing too much; or
+Griff preferring that any device delete a zone with no share, at the price of a link sometimes failing
+to make.
+
+<!-- COPY END b87afd1e -->
 
 <!-- COPY BEGIN 43664413 [NEEDS HUMAN REVIEW] -->
 

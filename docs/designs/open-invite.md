@@ -22,7 +22,8 @@ tickets and wait on his yes.
 
 Status: being built in three parts. M35 built the values, the seals and the drop's seam with its fake.
 M56 built the session on them, and every test named below for M35 and M56 runs under `swift test`
-against the in-memory drop. M57 puts the drop on iCloud. Nothing here has run over iCloud.
+against the in-memory drop. M57 put the drop on iCloud and wrote its live suites, which have not run,
+so nothing here has run over iCloud.
 
 <!-- COPY END 6a94af2d -->
 
@@ -206,3 +207,80 @@ members' ids; it sets no picture, so pictures are covered only by the answer car
 join with those of a code join; packets are sealed with fresh keys, so their bytes cannot be compared.
 
 <!-- COPY END a9c33d17 -->
+
+<!-- COPY BEGIN 92326f6c [NEEDS HUMAN REVIEW] -->
+
+## The drop on iCloud, as built (M57)
+
+> **Built, unproven on CloudKit.** None of the live suites below has run. They need two simulators
+> signed into two Apple Accounts, which only the owner can provide.
+
+`CloudKitMailbox+OpenDrops.swift` keeps the `OpenDropMailbox` seam on iCloud, and `OpenDropRecord.swift`
+turns a note into a record and back. The names that reach iCloud, permanent once a build writes them:
+the zone `Open-<invite id>` (the id as `UUID().uuidString` writes it) in the inviter's private
+database; a zone-wide `CKShare` with public permission read-write, no title and no picture; the record
+type `OpenDrop` with the fields `kind` (STRING) and `sealed` (BYTES), in `CloudKit/schema.ckdb`, named
+`claim-<hex>` and `answer-<hex>` as M35 chose. `CloudKitMailbox.makesOpenDrops` is the one line that
+turns making links off.
+
+How each call meets iCloud, and the choices in it, are in
+[the architecture](../architecture.md#an-open-links-drop) and
+[the decision](../decisions.md#the-icloud-drop-reads-its-own-record-type-whole-and-leaves-every-other-type-unread).
+The tests are listed in [testing](../testing.md#open-links-on-icloud).
+
+<!-- COPY END 92326f6c -->
+
+<!-- COPY BEGIN 4152a1a8 [NEEDS HUMAN REVIEW] -->
+
+## Only the owner can prove
+
+These need two simulators signed into two different Apple Accounts, which nothing on the build Mac
+has until the owner signs them in. Each run erases data in both accounts: every `Pair-` and `Open-`
+zone, the first account's deathmark, and made-up devices' records in its device zone. Use accounts
+that hold nothing anybody wants.
+
+1. **A non-owner joins a zone-wide share with public read-write permission and writes into it**
+   (the design doc's section 9, first item; contract rules D2, D3, D5, D7).
+2. **What a public participant reveals to the owner** (section 9, second item; D9; guarantee 9).
+3. **Whether a participant can delete another's record** (section 9, third item; D10). This changes
+   only what section 5 says about burning; the design does not depend on the answer. Two accounts
+   measure the owner's note only; another participant's note needs a third account.
+4. **The whole join over iCloud, both modes** (`LiveOpenInviteTests`), and **a second device on one
+   account rescinding** (`CloudKitOpenDropTests`, one account).
+
+The steps:
+
+1. Sign `outpost-alpha` (`5A43F953-128D-4FE6-9135-0D26520E02B6`) and `outpost-beta`
+   (`DF6EB0C7-9FCF-45C8-A120-6349FBFA288F`) into two different Apple Accounts, both **without**
+   Advanced Data Protection ([the rig doc](../simulator-rig.md): with ADP every zone write fails
+   `PCSNoPublicIdentity`).
+2. Import the schema into development so `OpenDrop` exists: the command in `CloudKit/README.md`, for
+   `iCloud.com.microgpt.outpost`, not `iCloud.com.microgpt.carpenter` ([pre-TestFlight](../pre-testflight.md),
+   "The trap").
+3. From the merged `bullet-sharing` checkout, on a clean tree:
+   `ERASE_SPACES=yes ~/.claude/scripts/hard-timeout 5400 Scripts/smoke-two-accounts.sh`. It builds once
+   into fresh derived data, runs the one-account suite on alpha (with `CloudKitOpenDropTests`), then
+   the pair suites a side on each simulator, with `LiveOpenDropContractTests alice bob` and
+   `LiveOpenInviteTests ann ben`, and prints the commit it ran.
+4. Read the result lines: `LiveOpenDropContractTests, alice: passed`, `LiveOpenDropContractTests, bob:
+   passed`, the same for `LiveOpenInviteTests`, and `one account: passed`. Read
+   `/tmp/outpost-rig-exchange/live-pair/<run>/participant-seen` (every identity field `nil`) and
+   `participant-delete` (iCloud's answer, to be written into the design doc's section 5 and
+   [the decisions](../decisions.md)).
+5. Before any build that makes links ships: deploy the development schema to Production for the
+   container the shipping app uses ([pre-TestFlight](../pre-testflight.md)), and check with
+   `xcrun cktool export-schema ... --environment production | grep "RECORD TYPE"` that `OpenDrop` is
+   listed.
+6. On a real iPhone with ADP on, make one link and open it from the other account. The rig cannot run
+   this; Apple says link-shared content is not end-to-end protected under ADP, and every note is
+   sealed by the app either way.
+
+**If a proof fails.** If step 4 shows the participant cannot join or write (proof 1), or that a name,
+email address or phone number reaches the owner (proof 2), set `CloudKitMailbox.makesOpenDrops` to
+`false` in one commit. Making a link then throws `OpenInviteError.unavailable` before any zone exists,
+and codes, invites, pair spaces and Tap Swap are untouched. Links already sent end within a day. If an
+ADP account refuses to make the share (step 6), making a link already throws `unavailable` for that
+account alone. If proof 3 shows participants can delete each other's notes, nothing changes in the
+code: an opener already writes its claim again when it vanishes, while no answer stands.
+
+<!-- COPY END 4152a1a8 -->

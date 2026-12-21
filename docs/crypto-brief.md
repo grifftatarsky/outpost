@@ -1399,6 +1399,21 @@ can read the making device's state file holds the link, which is no more than wh
 
 <!-- COPY END 2f1b69cc -->
 
+<!-- COPY BEGIN c007bded [NEEDS HUMAN REVIEW] -->
+
+**On iCloud (the drop as built).** Nothing new is keyed, sealed or signed. A record in a drop carries
+the `OpenSeal` bytes in `sealed` and one plain word in `kind` (`claim`, `answer` or `reply`), under a
+name made from a hash (`claim-<hex>`, `answer-<hex>`). The zone's name carries the invite's id, which
+the link carries anyway. The share's address is a bearer capability: whoever holds it can join the
+zone and read, change or delete every record in it. That is why every note is sealed to one person's
+identity, and why the address only ever travels inside the open link. Apple holds the share and sees
+sealed bytes, record names, iCloud's times and which accounts joined; under Advanced Data Protection,
+Apple says link-shared content is not end-to-end protected ([the rig doc](simulator-rig.md)). The
+only time the drop acts on is iCloud's: the share's creation time, for deleting a drop after a day.
+Which claim is first is still decided by name, never by a note's stored time.
+
+<!-- COPY END c007bded -->
+
 <!-- COPY BEGIN d6713b39 [NEEDS HUMAN REVIEW] -->
 
 ## Tapping two phones
