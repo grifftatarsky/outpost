@@ -74,6 +74,33 @@ developer's costs do not grow with the number of people using the app.
 
 <!-- COPY END 917cec80 -->
 
+<!-- COPY BEGIN 5ca61f86 [NEEDS HUMAN REVIEW] -->
+
+### An open link's drop
+
+> **Partly built.** The values, the seals and the seam below are in `CarpenterKit`, with an in-memory
+> fake held to a contract. The session that uses them and the iCloud side are not built, so no drop
+> exists in anybody's iCloud yet, and "nobody writes anywhere but their own iCloud" is still true of
+> the build.
+
+An open link is the one exception the owner allowed to "nobody writes anywhere but their own
+iCloud": for one invite and at most a day, the inviter keeps a **drop**, a zone named `Open-` and the
+invite's id, which anybody holding the link may write into. It is never read as a space. A drop
+contains notes of one record type, `OpenDrop`, with two fields, `kind` and `sealed`: the opener's
+**claim**, the making device's **answer** and the opener's **reply**, each sealed to one person's
+identity and at most 4,096 bytes.
+
+The seam is `OpenDropMailbox`, beside `Mailbox` the way `MediaMailbox` is: the owner makes, lists,
+reads, writes into, sweeps and deletes its own drops, and a participant reads, writes and leaves one
+it holds a link to. `Mailbox` itself does not change. `InMemoryMailbox` keeps drops in a
+`LocalDropStore`, apart from the pair spaces, storing the two fields as a record would; it lets any
+participant change or delete any note, which is harsher than iCloud may be. `OpenDropContract` holds
+its rules, D1 to D10, so the iCloud drop can be held to the same code. See
+[the design](designs/open-invite.md) and
+[the decision](decisions.md#an-open-link-writes-into-a-drop-zone-in-the-inviters-icloud-for-one-invite-and-one-day).
+
+<!-- COPY END 5ca61f86 -->
+
 <!-- COPY BEGIN af6d6fe5 [NEEDS HUMAN REVIEW] -->
 
 ### Addresses rotate, and readers look back
@@ -197,7 +224,7 @@ The app never treats that as an error.
 ## The seams
 
 `CarpenterKit` depends on nothing but Foundation. Everything that needs a platform framework sits behind a protocol,
-such as `Mailbox`, `KeychainStore`, `LogStore`, `DocumentStore`, `MediaStore`, `EntrySync`,
+such as `Mailbox`, `OpenDropMailbox`, `KeychainStore`, `LogStore`, `DocumentStore`, `MediaStore`, `EntrySync`,
 `MediaScreen`, `AccountRegistry` and `Clock`, so the
 logic above it runs in tests without an account, a container or an entitlement.
 

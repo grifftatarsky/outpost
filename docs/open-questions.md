@@ -714,3 +714,28 @@ Three questions the passphrase work left. None is settled.
   the item again, and it would have to write it under the lock it had, never open.
 
 <!-- COPY END 680d41a4 -->
+
+<!-- COPY BEGIN 3a94e320 [NEEDS HUMAN REVIEW] -->
+
+## A removed device can read the knocks on an open link
+
+An open link's claims and replies are sealed to the inviter's identity, as the approved design says.
+Every device that ever held the identity can open them, including one the inviter removed, and the
+drop sits in the inviter's iCloud, where a device still signed into that Apple Account can read it
+without seeing the message the link was sent in. A code invite reaches the inviter through that
+message instead. So a removed device learns, for each open link, the opener's public keys and the link
+to their code space, and can write an answer of its own. It can burn the link, which anybody holding
+the link can already do. Whether it can admit anybody depends on the members refusing its join
+request, which was not traced for this (see [the crypto brief](crypto-brief.md#open-links)).
+
+The other way: the link also carries the making device's X-Wing sealing key, and claims and replies
+are sealed to that device alone (`DeviceSeal`), so a removed device opens nothing. It adds about 1,600
+characters to a link that is about 1,100 today, and a new field to the link, which reaches devices
+and cannot be renamed.
+
+**Recommendation: keep sealing to the identity.** What a removed device learns is what the room learns
+the moment the opener joins, it cannot do more to a link than anybody holding it, and a removed device
+erases itself when it hears of its removal. Revisit if the join request of a removed device turns out
+to count.
+
+<!-- COPY END 3a94e320 -->

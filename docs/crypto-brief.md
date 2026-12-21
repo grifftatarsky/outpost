@@ -1321,6 +1321,56 @@ comparison as matching is a note to yourself; it is not sent to anybody.
 
 <!-- COPY END d5b61974 -->
 
+<!-- COPY BEGIN cd717b7d [NEEDS HUMAN REVIEW] -->
+
+## Open links
+
+**In plain words.** An open link lets somebody join without sending their code first. The link
+carries a secret that proves its holder may knock, and names a drop in the inviter's iCloud where the
+knock is left. Everything in the drop is sealed to one person before it is written. The guarantees and
+limits are in [the design](designs/open-invite.md). The values, seals and signatures below are in the
+package; the session that uses them and the iCloud drop are not built yet, and nothing here has run
+over iCloud.
+
+**The keys, seals and signatures, and what each is bound to.**
+
+| What | Made by, with | Over, or bound to |
+|---|---|---|
+| The claim key | A fresh Ed25519 key per link (`OpenInvite.issue`). Its public half is `claimKey`; its 32-byte private half is the link's `secret`, carried only in the link. | One invite: its public half is inside the inviter's signature, and its signature names the invite's id. |
+| The invite's signature | The inviter's identity signing key, domain `carpenter.open-invite.v1`. | The invite's id, the room, the inviter's id and all three of their public keys, the issue and end times, the mode, `claimKey`, and the drop's account and address. `verify(at:)` also refuses an inviter id that is not the hash of those keys, a link past its end, and a link signed for more than a day. |
+| The claim's proof | The claim key, domain `carpenter.open-claim.v1`. | The invite's id, the opener's three public keys, their commitment and phrase length, and, only when the code carries one, their signed pair link (account, address, signature). The claim's hash is SHA-256 of those bytes and the proof; it names the note (`claim-<hex>`) and is what the answer and the reply point at. |
+| The reply's signature | The opener's identity signing key, domain `carpenter.open-reply.v1`. | The claim's hash, and the opener's nonce when there is one. Absent means absent: a reply with no nonce signs one field, not a marker. |
+| The note seal | HPKE, `Curve25519_SHA256_ChachaPoly`, base mode, to the recipient's identity agreement key (`OpenSeal`). | `info` is domain `carpenter.open-seal.v1` with the invite's id and the note's kind, so a note sealed for one invite or kind does not open as another. The stored bytes are the 32-byte encapsulated key and then the ciphertext. Opening refuses fewer than 32 bytes or more than 4,096 before HPKE runs. |
+
+Claims and replies are sealed to the inviter; answers to the opener's code keys. Base mode does not
+authenticate the sender: anybody who knows a person's public keys can seal a note to them. What a note
+is worth comes from the signature inside it, never from the seal.
+
+**What a claim proves.** That whoever made it held the link's secret, and that the code in it is
+meant for this invite and no other. It does not prove who they are. A link forwarded, pasted into a
+group or read off a message server makes a valid claim, which is why a plain link is a bearer token.
+
+**What the secure phrase covers.** The phrase is today's `verificationPhrase`: derived over the
+signed attestation's bytes plus the opener's nonce. The opener commits to the nonce in the code inside
+the claim, which the claim key signs, before the inviter's device signs the attestation; the opener
+reveals the nonce in the reply, after it has read the signed attestation. So by the time either side
+can compute the phrase, everything the other contributed is fixed, and neither can steer it. Somebody
+who swapped the link's contents is talking to the opener with keys that are not the inviter's, and
+the phrase the opener reads out is not the one the inviter's phone shows.
+
+**A device the inviter removed.** It still holds the identity, so it can open every claim and reply in
+the inviter's drops. From a claim it learns the opener's public keys, their commitment, their phrase
+length and the link to their code space; from a reply, the nonce. It can also write an answer whose
+attestation the identity signs. That much is the same as a code invite today: a removed device can
+read a code it is shown and sign an attestation for it. What differs is how it reaches the code. A
+code arrives at the inviter through a message, which a removed device may never see; a drop sits in
+the inviter's own iCloud, where any device still signed into that Apple Account can read it. Whether a
+removed device's join request for the room is refused by the members' checks on devices was not
+traced for this section. This is put to Griff as a question in
+[the open questions](open-questions.md#a-removed-device-can-read-the-knocks-on-an-open-link).
+
+<!-- COPY END cd717b7d -->
+
 <!-- COPY BEGIN d6713b39 [NEEDS HUMAN REVIEW] -->
 
 ## Tapping two phones
