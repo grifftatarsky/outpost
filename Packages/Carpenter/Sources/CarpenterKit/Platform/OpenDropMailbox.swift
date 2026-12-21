@@ -5,12 +5,29 @@ public struct OpenDropNote: Hashable, Sendable {
     public let kind: String
     public let sealed: Data
     public let storedAt: Date
+    public let storedBytes: Int
 
     public init(name: String, kind: String, sealed: Data, storedAt: Date = .distantPast) {
+        self.init(name: name, kind: kind, sealed: sealed, storedAt: storedAt, storedBytes: kind.utf8.count + sealed.count)
+    }
+
+    public init(record name: String, fields: [String: PacketField], storedAt: Date) {
+        let bytes = OpenDropWire.weigh(fields)
+        guard fields.count == 2, case .string(let kind)? = fields[OpenDropWire.kind],
+            case .data(let sealed)? = fields[OpenDropWire.sealed]
+        else {
+            self.init(name: name, kind: OpenDropWire.malformed, sealed: Data(), storedAt: storedAt, storedBytes: bytes)
+            return
+        }
+        self.init(name: name, kind: kind, sealed: sealed, storedAt: storedAt, storedBytes: bytes)
+    }
+
+    private init(name: String, kind: String, sealed: Data, storedAt: Date, storedBytes: Int) {
         self.name = name
         self.kind = kind
         self.sealed = sealed
         self.storedAt = storedAt
+        self.storedBytes = storedBytes
     }
 }
 
@@ -38,7 +55,7 @@ public enum OpenDropRules {
     public static let liveLinksPerPerson = 3
 
     public static func weigh(_ note: OpenDropNote) -> Int {
-        note.kind.utf8.count + note.sealed.count
+        note.storedBytes
     }
 
     static func refuseOverweight(_ note: OpenDropNote) throws {
@@ -58,6 +75,23 @@ public enum OpenDropWire {
     public static let claim = "claim"
     public static let answer = "answer"
     public static let reply = "reply"
+
+    public static let malformed = ""
+
+    static func weigh(_ fields: [String: PacketField]) -> Int {
+        fields.reduce(0) { total, field in
+            let named = field.key == kind || field.key == sealed ? 0 : field.key.utf8.count
+            return total + named + bytes(of: field.value)
+        }
+    }
+
+    private static func bytes(of field: PacketField) -> Int {
+        switch field {
+        case .string(let text): text.utf8.count
+        case .data(let data): data.count
+        case .dataList(let list): list.reduce(0) { $0 + $1.count }
+        }
+    }
 }
 
 public protocol OpenDropMailbox: Sendable {

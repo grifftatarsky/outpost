@@ -26,6 +26,10 @@ extension InMemoryMailbox: OpenDropMailbox {
     }
 
     public func deleteOwnOpenDrop(_ invite: UUID, in pairs: Pairs) throws {
+        if failsNextOpenDropDelete {
+            failsNextOpenDropDelete = false
+            throw MailboxError.unavailable
+        }
         try openDrops.delete(invite, as: seat(pairs))
     }
 
@@ -63,12 +67,20 @@ extension InMemoryMailbox: OpenDropMailbox {
 
     public func failNextOpenDropWrite() { failsNextOpenDropWrite = true }
 
+    public func failNextOpenDropDelete() { failsNextOpenDropDelete = true }
+
     public func writeAnything(named name: String, kind: String, sealed: Data, into drop: PairLink, as account: String)
         throws
     {
         try openDrops.writeAnything(
             named: name, fields: [OpenDropWire.kind: .string(kind), OpenDropWire.sealed: .data(sealed)], into: drop,
             as: account, at: clock.now)
+    }
+
+    public func writeAnything(named name: String, fields: [String: PacketField], into drop: PairLink, as account: String)
+        throws
+    {
+        try openDrops.writeAnything(named: name, fields: fields, into: drop, as: account, at: clock.now)
     }
 
     public func deleteAnything(named name: String, from drop: PairLink, as account: String) throws {
@@ -90,6 +102,22 @@ extension InMemoryMailbox: OpenDropMailbox {
     public var everyOpenDrop: [OpenDropSummary] {
         openDrops.drops.values.map { OpenDropSummary(invite: $0.invite, openedAt: $0.openedAt) }
             .sorted { $0.openedAt < $1.openedAt }
+    }
+}
+
+extension InMemoryMailbox: OpenDropForger {
+    public func forgeOpenDropRecord(named name: String, fields: [String: PacketField], into drop: PairLink, in pairs: Pairs)
+        throws
+    {
+        try writeAnything(named: name, fields: fields, into: drop, as: seat(pairs))
+    }
+}
+
+extension SignedInMailbox: OpenDropForger {
+    public func forgeOpenDropRecord(named name: String, fields: [String: PacketField], into drop: PairLink, in pairs: Pairs)
+        async throws
+    {
+        try await base.acting(as: account) { try $0.forgeOpenDropRecord(named: name, fields: fields, into: drop, in: pairs) }
     }
 }
 

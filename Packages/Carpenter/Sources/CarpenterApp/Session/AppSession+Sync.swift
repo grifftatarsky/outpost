@@ -80,6 +80,7 @@ extension AppSession {
         recordWhatWasSent(report)
         keepTrackOf(await inDoubt.taken())
         if mode == .full {
+            await takeBackWhatClosedOpenInvitesAnswered()
             await doWhatIsOwed(after: report, through: session)
             await settleOpenInvites(through: mailbox)
         }

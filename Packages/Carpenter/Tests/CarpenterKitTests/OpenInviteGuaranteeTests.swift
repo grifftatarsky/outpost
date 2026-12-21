@@ -379,6 +379,46 @@ struct OpenInviteGuaranteeTests {
         #expect(scene.isIn(bea))
     }
 
+    @Test("A rescind whose zone delete fails still takes the invitation back, and trying again keeps it taken back")
+    func aRescindThatFailsToDeleteTheZoneStillStopsTheOpener() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let made = try await scene.link(.firstToOpen)
+        try await scene.take(made.link, by: bea)
+        try await scene.inviter.sync(through: scene.mailbox)
+        try await bea.sync(through: scene.mailbox)
+        #expect(bea.takenOpenInviteStatus(made.invite.id) == .joining, "precondition: the opener took the invite")
+
+        await scene.mailbox.failNextOpenDropDelete()
+        await #expect(throws: MailboxError.unavailable) {
+            try await scene.inviter.rescindOpenInvite(made.invite.id, through: scene.mailbox)
+        }
+        try await scene.inviter.rescindOpenInvite(made.invite.id, through: scene.mailbox)
+        try await scene.rounds(8, [bea, scene.inviter])
+
+        #expect(!scene.isIn(bea), "the opener got in after a rescind that failed once and was tried again")
+        #expect(scene.inviter.roster(of: scene.room).wasRescinded(bea.me))
+        #expect(!(await scene.dropExists(made.invite.id)))
+    }
+
+    @Test("A request that lands after a rescind is taken back before any confirmation is relayed")
+    func aRequestThatLandsAfterARescindIsTakenBack() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let made = try await scene.link(.compareFirst)
+        try await scene.take(made.link, by: bea)
+        try await scene.rounds(3, [scene.inviter, bea])
+        let attestation = try #require(scene.inviter.made(made.invite.id)?.issued?.attestation)
+        try await bea.confirmOpenInviteMatch(made.invite.id, through: scene.mailbox)
+
+        try await scene.inviter.rescindOpenInvite(made.invite.id, through: scene.mailbox)
+        try await scene.inviter.requestJoin(attestation)
+        try await scene.rounds(8, [bea, scene.inviter])
+
+        #expect(!scene.isIn(bea), "a request appended after the rescind admitted the opener")
+        #expect(scene.inviter.roster(of: scene.room).wasRescinded(bea.me))
+    }
+
     @Test("A rescind on the inviter's other device is found by the making device", arguments: [false, true])
     func aRescindOnAnotherDeviceIsFoundByTheMaker(_ afterTheAnswer: Bool) async throws {
         let scene = try await OpenLinkScene.make(devices: true)

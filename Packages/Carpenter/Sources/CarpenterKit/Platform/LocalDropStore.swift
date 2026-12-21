@@ -18,7 +18,7 @@ public struct LocalDropStore: Codable, Sendable {
         var summary: OpenDropSummary { OpenDropSummary(invite: invite, openedAt: openedAt) }
 
         var readable: [OpenDropNote] {
-            order.compactMap { name in notes[name].flatMap { LocalDropStore.note(named: name, from: $0) } }
+            order.compactMap { name in notes[name].map { OpenDropNote(record: name, fields: $0.fields, storedAt: $0.storedAt) } }
         }
     }
 
@@ -103,13 +103,6 @@ public struct LocalDropStore: Codable, Sendable {
 
     static func fields(of note: OpenDropNote) -> [String: PacketField] {
         [OpenDropWire.kind: .string(note.kind), OpenDropWire.sealed: .data(note.sealed)]
-    }
-
-    static func note(named name: String, from record: Note) -> OpenDropNote? {
-        guard case .string(let kind)? = record.fields[OpenDropWire.kind],
-            case .data(let sealed)? = record.fields[OpenDropWire.sealed]
-        else { return nil }
-        return OpenDropNote(name: name, kind: kind, sealed: sealed, storedAt: record.storedAt)
     }
 
     private func own(_ invite: UUID, as account: String) -> Drop? {

@@ -115,6 +115,34 @@ struct OpenInviteLimitTests {
         #expect(scene.isIn(bea))
     }
 
+    @Test("Openers who lost the race do not write their claims again, and the winner still joins")
+    func losersDoNotWriteTheirClaimsAgain() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let made = try await scene.link(.firstToOpen)
+        try await scene.take(made.link, by: bea)
+        try await scene.inviter.sync(through: scene.mailbox)
+
+        var losers: [AppSession] = []
+        for batch in [10, 9] {
+            for _ in 0..<batch {
+                let loser = try await scene.person("Loser \(losers.count)")
+                try await scene.take(made.link, by: loser)
+                losers.append(loser)
+            }
+            try await scene.rounds(2, losers)
+            try await scene.inviter.sync(through: scene.mailbox)
+            #expect(scene.inviter.openInviteStatus(made.invite.id) == .answered(bea.me), "the losers tripped the link")
+        }
+        try await scene.rounds(8, [bea, scene.inviter] + losers)
+
+        #expect(scene.isIn(bea))
+        for loser in losers {
+            #expect(!scene.isIn(loser))
+            #expect(loser.takenOpenInviteStatus(made.invite.id) == .gone)
+        }
+    }
+
     // MARK: L3, the sweep
 
     @Test("Every round deletes what is not a well-formed claim or the making device's own answer")
@@ -179,6 +207,35 @@ struct OpenInviteLimitTests {
         #expect(Set(await scene.notes(of: made.invite.id).keys) == [claim.noteName, OpenAnswer.noteName(for: claim.hash)])
     }
 
+    @Test("A record with a field missing, of another type or extra is swept, and spends nothing")
+    func malformedRecordsAreSwept() async throws {
+        let scene = try await OpenLinkScene.make()
+        let hostile = try await scene.person("Hostile")
+        let account = try await scene.account(of: hostile)
+        let made = try await scene.link(.firstToOpen)
+        let valid = try scene.claimNote(
+            for: made.invite, secret: try scene.secret(of: made.link), by: try #require(hostile.enrolment?.identity))
+        let records: [String: [String: PacketField]] = [
+            "claim-nokind": [OpenDropWire.sealed: .data(valid.sealed)],
+            "claim-datakind": [OpenDropWire.kind: .data(Data(OpenDropWire.claim.utf8)), OpenDropWire.sealed: .data(valid.sealed)],
+            "claim-textsealed": [OpenDropWire.kind: .string(OpenDropWire.claim), OpenDropWire.sealed: .string("x")],
+            "claim-empty": [:],
+            valid.name: [
+                OpenDropWire.kind: .string(valid.kind), OpenDropWire.sealed: .data(valid.sealed),
+                "padding": .data(Data(repeating: 1, count: 100_000)),
+            ],
+        ]
+        for (name, fields) in records {
+            try await scene.mailbox.writeAnything(named: name, fields: fields, into: made.invite.drop, as: account)
+        }
+        #expect(await scene.notes(of: made.invite.id).count == records.count, "precondition: the records are in the drop")
+
+        try await scene.inviter.sync(through: scene.mailbox)
+
+        #expect(await scene.notes(of: made.invite.id).isEmpty, "the sweep left a malformed record")
+        #expect(scene.inviter.openInviteStatus(made.invite.id) == .waiting, "a claim with an extra field spent the link")
+    }
+
     // MARK: L4, the trip wire
 
     private func fill(_ scene: OpenLinkScene, _ invite: OpenInvite, sizes: [Int]) async throws {
@@ -212,6 +269,41 @@ struct OpenInviteLimitTests {
         #expect(scene.inviter.openInviteStatus(made.invite.id) == .waiting)
         #expect(await scene.dropExists(made.invite.id))
         #expect(await scene.notes(of: made.invite.id).isEmpty)
+    }
+
+    @Test("Twenty-one records with no kind kill the link")
+    func twentyOneMalformedRecordsKillTheLink() async throws {
+        let scene = try await OpenLinkScene.make()
+        let made = try await scene.link(.firstToOpen)
+        let account = try await scene.account(of: try await scene.person("Hostile"))
+        for index in 0...OpenDropRules.tripNotes {
+            try await scene.mailbox.writeAnything(
+                named: "note-\(index)", fields: [OpenDropWire.sealed: .data(Data(count: 10))], into: made.invite.drop,
+                as: account)
+        }
+        try await scene.inviter.sync(through: scene.mailbox)
+
+        #expect(scene.inviter.openInviteStatus(made.invite.id) == .tripped)
+        #expect(!(await scene.dropExists(made.invite.id)))
+    }
+
+    @Test("A field a note does not have counts toward 256 KB")
+    func anExtraFieldCountsTowardTheBytes() async throws {
+        let scene = try await OpenLinkScene.make()
+        let made = try await scene.link(.firstToOpen)
+        let account = try await scene.account(of: try await scene.person("Hostile"))
+        for index in 0..<2 {
+            try await scene.mailbox.writeAnything(
+                named: "note-\(index)",
+                fields: [
+                    OpenDropWire.kind: .string(OpenDropWire.claim), OpenDropWire.sealed: .data(Data(count: 10)),
+                    "padding": .data(Data(repeating: 2, count: OpenDropRules.tripBytes / 2)),
+                ], into: made.invite.drop, as: account)
+        }
+        try await scene.inviter.sync(through: scene.mailbox)
+
+        #expect(scene.inviter.openInviteStatus(made.invite.id) == .tripped)
+        #expect(!(await scene.dropExists(made.invite.id)))
     }
 
     private let kindBytes = OpenDropWire.claim.utf8.count

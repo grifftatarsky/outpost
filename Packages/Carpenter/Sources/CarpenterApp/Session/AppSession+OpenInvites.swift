@@ -63,16 +63,15 @@ extension AppSession {
     public func rescindOpenInvite(_ id: UUID, through mailbox: any Mailbox) async throws {
         guard let drops = mailbox as? any OpenDropMailbox else { throw OpenInviteError.unavailable }
         let pairs = try currentPairs()
-        guard let made = made(id), ![.refused, .ended, .rescinded, .tripped].contains(made.stage) else {
-            return try await deleteDrop(id, drops, pairs)
+        if let made = made(id), !Self.closedStages.contains(made.stage) {
+            if let joiner = made.code?.participantID, roster(of: made.invite.room).members.contains(joiner) {
+                throw MembershipError.alreadyInTheRoom
+            }
+            changeMade(id) { $0.stage = .rescinded }
+            try await saveState()
         }
-        if let joiner = made.code?.participantID, roster(of: made.invite.room).members.contains(joiner) {
-            throw MembershipError.alreadyInTheRoom
-        }
-        changeMade(id) { $0.stage = .rescinded }
-        try await saveState()
+        try await takeBack(id)
         try await deleteDrop(id, drops, pairs)
-        if let attestation = appendedAttestation(of: made) { try await rescind(attestation) }
     }
 
     func requestJoin(_ attestation: MembershipAttestation) async throws {
@@ -249,8 +248,12 @@ extension AppSession {
         do {
             try await requestJoin(attestation)
         } catch {
-            changeMade(id) { $0.stage = .comparing }
+            if self.made(id)?.stage == .matched { changeMade(id) { $0.stage = .comparing } }
             throw error
+        }
+        guard self.made(id)?.stage == .matched else {
+            try await takeBack(id)
+            throw OpenInviteError.rescinded
         }
         await persistOrReport("an open link's match") { try await saveState() }
     }
@@ -309,6 +312,17 @@ extension AppSession {
         }
     }
 
+    func takeBackWhatClosedOpenInvitesAnswered() async {
+        for id in persisted.openInvitesMade.map(\.invite.id) {
+            do {
+                try await takeBack(id)
+            } catch {
+                Diagnostics.sync.error(
+                    "open link: could not take back the invitation a closed link answered with; the next round tries again: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
     private func settleMade(
         _ id: UUID, standing: Bool, through mailbox: any Mailbox, _ drops: any OpenDropMailbox, _ pairs: Pairs
     ) async {
@@ -350,6 +364,7 @@ extension AppSession {
         if let taken = made.claim {
             let answer = OpenAnswer.noteName(for: taken)
             return notes.compactMap { note in
+                guard OpenDropRules.weigh(note) <= OpenDropRules.noteByteCeiling else { return nil }
                 if note.name == OpenClaim.noteName(for: taken), [OpenDropWire.claim, OpenDropWire.reply].contains(note.kind) {
                     return (note.name, nil)
                 }
@@ -456,15 +471,29 @@ extension AppSession {
 
     private func close(_ id: UUID, as stage: OpenInviteMade.Stage, _ drops: any OpenDropMailbox, _ pairs: Pairs) async {
         changeMade(id) { $0.stage = stage }
-        guard await keep("an open link's end") else { return }
-        try? await drops.deleteOwnOpenDrop(id, in: pairs)
-        guard let made = made(id), clock.now < made.invite.expiresAt, let attestation = appendedAttestation(of: made)
-        else { return }
+        let kept = await keep("an open link's end")
         do {
-            try await rescind(attestation)
+            try await takeBack(id)
         } catch {
             Diagnostics.sync.error(
-                "open link: could not take back the invitation it answered with: \(String(describing: error), privacy: .public)")
+                "open link: could not take back the invitation it answered with; the next round tries again: \(String(describing: error), privacy: .public)")
+        }
+        guard kept else { return }
+        try? await drops.deleteOwnOpenDrop(id, in: pairs)
+    }
+
+    private static let closedStages: Set<OpenInviteMade.Stage> = [.refused, .ended, .rescinded, .tripped]
+
+    private func takeBack(_ id: UUID) async throws {
+        guard let made = made(id), owesTakingBack(made), let attestation = appendedAttestation(of: made) else { return }
+        try await rescind(attestation)
+    }
+
+    private func owesTakingBack(_ made: OpenInviteMade) -> Bool {
+        switch made.stage {
+        case .rescinded, .tripped: true
+        case .ended, .refused: clock.now < made.invite.expiresAt
+        case .waiting, .spent, .answered, .read, .comparing, .matched: false
         }
     }
 
@@ -531,7 +560,7 @@ extension AppSession {
                     $0.stage = .answered
                 }
                 guard await keep("the answer to an open link") else { return }
-            } else if !notes.contains(where: { $0.name == taken.claim.noteName }) {
+            } else if !notes.contains(where: { $0.name == taken.claim.noteName }), !Self.holdsAnAnswer(notes) {
                 if let note = try? Self.claimNote(taken.claim, for: taken.invite) {
                     try? await drops.writeTheirOpenDrop(note, to: taken.invite.drop, in: pairs)
                 }
@@ -539,6 +568,10 @@ extension AppSession {
             }
         }
         if self.taken(id)?.stage == .answered { await reply(id, drops, pairs) }
+    }
+
+    private static func holdsAnAnswer(_ notes: [OpenDropNote]) -> Bool {
+        notes.contains { $0.kind == OpenDropWire.answer && $0.name.hasPrefix(OpenDropWire.answer + "-") }
     }
 
     private func answer(in notes: [OpenDropNote], for taken: OpenInviteTaken) -> Invite? {

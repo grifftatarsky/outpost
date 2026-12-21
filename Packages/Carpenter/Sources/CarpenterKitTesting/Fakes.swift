@@ -163,6 +163,7 @@ public actor InMemoryMailbox: Mailbox, MediaMailbox {
     var openDrops = LocalDropStore()
     var refusesOpenDrops = false
     var failsNextOpenDropWrite = false
+    var failsNextOpenDropDelete = false
     private var pendingFailure: MailboxError?
     private var packetFailures: [Int: MailboxError] = [:]
     private var uploadFailures: [Int: MailboxError] = [:]
