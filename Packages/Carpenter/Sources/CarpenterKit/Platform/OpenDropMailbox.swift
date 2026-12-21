@@ -1,0 +1,81 @@
+import Foundation
+
+public struct OpenDropNote: Hashable, Sendable {
+    public let name: String
+    public let kind: String
+    public let sealed: Data
+    public let storedAt: Date
+
+    public init(name: String, kind: String, sealed: Data, storedAt: Date = .distantPast) {
+        self.name = name
+        self.kind = kind
+        self.sealed = sealed
+        self.storedAt = storedAt
+    }
+}
+
+public struct OpenDropSummary: Hashable, Sendable {
+    public let invite: UUID
+    public let openedAt: Date
+
+    public init(invite: UUID, openedAt: Date) {
+        self.invite = invite
+        self.openedAt = openedAt
+    }
+}
+
+public enum OpenDropRules {
+    public static let noteByteCeiling = 4_096
+
+    public static let lifetime: TimeInterval = 24 * 60 * 60
+
+    public static let expiryGrace: TimeInterval = 10 * 60
+
+    public static let tripNotes = 20
+
+    public static let tripBytes = 262_144
+
+    public static let liveLinksPerPerson = 3
+
+    public static func weigh(_ note: OpenDropNote) -> Int {
+        note.kind.utf8.count + note.sealed.count
+    }
+
+    static func refuseOverweight(_ note: OpenDropNote) throws {
+        let weight = weigh(note)
+        guard weight <= noteByteCeiling else {
+            throw OpenInviteError.tooLarge(bytes: weight, ceiling: noteByteCeiling)
+        }
+    }
+}
+
+public enum OpenDropWire {
+    public static let zonePrefix = "Open-"
+    public static let recordType = "OpenDrop"
+    public static let kind = "kind"
+    public static let sealed = "sealed"
+
+    public static let claim = "claim"
+    public static let answer = "answer"
+    public static let reply = "reply"
+}
+
+public protocol OpenDropMailbox: Sendable {
+    func makeOpenDrop(for invite: UUID, in pairs: Pairs) async throws -> PairLink
+
+    func ownOpenDrops(in pairs: Pairs) async throws -> [OpenDropSummary]
+
+    func readOwnOpenDrop(_ invite: UUID, in pairs: Pairs) async throws -> [OpenDropNote]
+
+    func writeOwnOpenDrop(_ note: OpenDropNote, to invite: UUID, in pairs: Pairs) async throws
+
+    func sweepOwnOpenDrop(_ invite: UUID, removing names: Set<String>, in pairs: Pairs) async throws
+
+    func deleteOwnOpenDrop(_ invite: UUID, in pairs: Pairs) async throws
+
+    func readTheirOpenDrop(_ drop: PairLink, in pairs: Pairs) async throws -> [OpenDropNote]
+
+    func writeTheirOpenDrop(_ note: OpenDropNote, to drop: PairLink, in pairs: Pairs) async throws
+
+    func leaveTheirOpenDrop(_ drop: PairLink, in pairs: Pairs) async throws
+}
