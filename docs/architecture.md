@@ -78,10 +78,10 @@ developer's costs do not grow with the number of people using the app.
 
 ### An open link's drop
 
-> **Partly built.** The values, the seals and the seam below are in `CarpenterKit`, with an in-memory
-> fake held to a contract, and the session uses them (`AppSession+OpenInvites.swift`). The iCloud side
-> is not built, so no drop exists in anybody's iCloud yet, and "nobody writes anywhere but their own
-> iCloud" is still true of the build.
+> **Built, unproven on iCloud.** The values, the seals and the seam below are in `CarpenterKit`, with
+> an in-memory fake held to a contract, and the session uses them (`AppSession+OpenInvites.swift`).
+> The iCloud drop is in `CloudKitMailbox+OpenDrops.swift`. Its live suites are written and have never
+> run, so no drop has yet been made in anybody's iCloud.
 
 An open link is the one exception the owner allowed to "nobody writes anywhere but their own
 iCloud": for one invite and at most a day, the inviter keeps a **drop**, a zone named `Open-` and the
@@ -116,6 +116,32 @@ device deleted is never read as a rescind. The order and the rules are in
 [the design](designs/open-invite.md#the-session-as-built-m56).
 
 <!-- COPY END 2dd0a98d -->
+
+<!-- COPY BEGIN a824b6db [NEEDS HUMAN REVIEW] -->
+
+**On iCloud.** A drop is a zone named `Open-` and the invite's id, in the inviter's private database
+beside the `Pair-` spaces, with a zone-wide share whose public permission is read-write and which has
+no title and no picture. Making one is two saves, the zone and then its share; if the share is
+refused, the zone is deleted and making the link fails, so a zone nobody can open never becomes a
+link. `load` reads only `Pair-` zones, in both databases, so a drop is never taken for a space.
+
+Two kinds of writer reach it. The inviter's devices write their answer and sweep from the private
+database. Any account holding the link accepts the share and writes its claim and reply from the
+shared database, as a participant in the inviter's zone. That lasts until the answer is read, the link
+is rescinded, the trip wire fires, or a day and ten minutes after the share was saved, whichever comes
+first; any of the inviter's devices deletes a drop past that time.
+
+A drop is read from its change feed, never by a query. The feed is read with no fields, which names
+every record, its type and iCloud's time; then the `OpenDrop` records are fetched whole by name, every
+field, and a record of any other type comes back unread, with no kind and no bytes, weighing more than
+the trip wire: an honest app writes nothing but `OpenDrop`, so one such record closes the link and
+deletes the zone. Reading stops once it has seen more than 20 records, because the trip wire fires on
+the count.
+Notes come back sorted by name. A drop's open time is its share's creation time on iCloud.
+`CloudKitMailbox.makesOpenDrops` is the switch: set to `false`, making a link throws
+`OpenInviteError.unavailable` before anything is written, and nothing else changes.
+
+<!-- COPY END a824b6db -->
 
 <!-- COPY BEGIN af6d6fe5 [NEEDS HUMAN REVIEW] -->
 

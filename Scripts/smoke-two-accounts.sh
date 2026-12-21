@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# The three end-to-end runs against real iCloud, on the two rig simulators, from one clean build.
+# The four end-to-end runs against real iCloud, on the two rig simulators, from one clean build.
 #
 #   1. The app suite with the live CloudKit tests on, on the first simulator: one account.
 #   2. LivePairTests, a side on each simulator: a space shared each way, entries in order, receipts,
@@ -8,6 +8,10 @@
 #      to under swift test, checked against iCloud by the same code.
 #   3. LivePairSendTests, a side on each: an invitation by code, a Solo, a key replaced while the
 #      other side ran no rounds, a send that collects first, a removal collected.
+#   4. LiveOpenDropContractTests, a side on each: an open link's drop joined and written by the
+#      other account, what the owner sees of who joined, and whether a participant can delete the
+#      owner's note. Then LiveOpenInviteTests: a plain link and a secure link opened by the other
+#      account, junk swept, a flooded drop tripped. It also erases every Open- zone in both accounts.
 #
 # IT ERASES. The live tests delete every pair space in both Apple Accounts, clear the first
 # account's deathmark, and write records from made-up devices into its device zone. A member made on
@@ -23,7 +27,7 @@
 set -uo pipefail
 
 if [ "${ERASE_SPACES:-}" != "yes" ]; then
-  sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,25p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 
@@ -90,6 +94,8 @@ pair() {
 pair LivePairTests alice bob
 pair LivePairContractTests alice bob
 pair LivePairSendTests ann ben
+pair LiveOpenDropContractTests alice bob
+pair LiveOpenInviteTests ann ben
 
 echo "commit $(git rev-parse --short HEAD)$(git diff --quiet || echo ' with uncommitted changes'), logs in $logs"
 exit "$failed"

@@ -440,6 +440,26 @@ the order records come back in; and the record ceiling in both directions.
 
 <!-- COPY END 385dcc11 -->
 
+<!-- COPY BEGIN dbacfa8e [NEEDS HUMAN REVIEW] -->
+
+### Open links on iCloud
+
+Written and never run; nothing about the drop on iCloud is verified until they pass.
+
+| Suite | Accounts | What it puts on the real wire |
+|---|---|---|
+| `CloudKitOpenDropTests` | one | the drop's contract rules D1, D5, D6 and D8 from the owner's side; the zone's name and its share's public read-write permission, with no title; the ceiling refused before writing, from either side; notes in name order; a record of another type left unread and weighing over the trip wire, one with a field missing weighed whole; the share never swept; a misnamed `Open-` zone deleted; a second `CloudKitMailbox` on the account deleting the drop and the first finding it gone |
+| `LiveOpenDropContractTests` | two, `alice` and `bob` | rules D1, D2, D3, D4, D5 and D7 between two accounts; D9, what the owner's share shows of the participant, left as `participant-seen`, and what the participant sees of the owner through the share's metadata before and after joining, left as `owner-seen`, each failed if a name, email address or phone number shows; D10, whether the participant can delete the owner's note, left as `participant-delete` and not asserted |
+| `LiveOpenInviteTests` | two, `ann` and `ben` | two real sessions: malformed `OpenDrop` records written into a plain link's drop and swept by the inviter's round, the plain link opened and the opener in the room with the drop gone, a flooded drop tripping its link, one record of another type, carrying a photo, tripping a third, and a secure link whose two phrases are left in the exchange folder and compared before either side presses They Match |
+
+`OpenDropRecordTests` runs in the app suite without an account: a record of any other type is left
+unread and weighs over the trip wire on its own.
+
+`Scripts/smoke-two-accounts.sh` runs the first with the one-account suite and the other two a side on
+each simulator. The exchange folder is `/tmp/outpost-rig-exchange/live-pair/<run>/`.
+
+<!-- COPY END dbacfa8e -->
+
 <!-- COPY BEGIN 21adf5cb [NEEDS HUMAN REVIEW] -->
 
 ### A whole round on one account
@@ -477,6 +497,7 @@ people's photos and sharing your own are both off until set.
 | `CloudKitMailbox+ReverseChannel.swift` | leaving a share link in a peer's zone | two accounts on the rig, 2026-09-14 |
 | `CloudKitMailbox+Bell.swift` | ringing a peer's bell | rung on the rig, 2026-09-14; the push did not arrive |
 | `PeerZoneDirectory.swift` | which zone answers to which address | six tests that need no account, run in CI |
+| `CloudKitMailbox+OpenDrops.swift` | an open link's drop: made, listed, read, written, swept, deleted, joined and left | not yet run |
 
 The last three need a second account, which is why they were proved on the rig rather than in the
 suite. On 2026-09-14, with beta's account reset first, the log showed each step in order: the share

@@ -65,6 +65,28 @@ ownership and the share rather than a role.
 
 <!-- COPY END 6970ec1d -->
 
+<!-- COPY BEGIN 91f23620 [NEEDS HUMAN REVIEW] -->
+
+## `OpenDrop`, the one type written into somebody else's zone
+
+| Record type | Field | Type | Written at |
+|---|---|---|---|
+| `OpenDrop` | `kind` | STRING | `OpenDropRecord.record(of:in:)`: `claim`, `answer` or `reply`, the one plain field |
+| | `sealed` | BYTES | same: the note, sealed by `OpenSeal` before it reaches the mailbox, at most 4,096 bytes with its kind |
+
+An open link's drop is a zone named `Open-<invite id>` in the inviter's private database, shared with
+public read-write permission. The opener writes into it **from the shared database, as a participant
+in the owner's zone**, so the record type has to exist in the owner's container before any opener can
+write a claim. Production refuses a type its schema lacks. So `OpenDrop` must be deployed to
+Production before a build that makes links ships, or every claim fails and no link can be used.
+
+Because Production refuses a field its schema lacks, a record of this type in Production can hold
+only these two fields. The app still reads every field of every `OpenDrop` record it finds, and leaves
+a record of any other type unread, so a stray field or type is counted and deleted rather than
+trusted.
+
+<!-- COPY END 91f23620 -->
+
 <!-- COPY BEGIN 998ea099 [NEEDS HUMAN REVIEW] -->
 
 ## Changing it

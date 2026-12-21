@@ -1603,7 +1603,7 @@ passes on Griff's Mac: **not run on any phone.**
 ## Open links
 
 > **Built, unproven on iCloud.** The session runs an open link end to end against the in-memory drop
-> under `swift test`. The drop is not on iCloud yet (M57), and no screen offers a link.
+> under `swift test`. The iCloud drop is built (M57) and has never run against an account, and no screen offers a link.
 
 An open link lets somebody join without sending their code first, in two kinds. **Send a Link**: the
 first person to open it joins. **Send a Secure Link**: the first person to open it and the inviter
