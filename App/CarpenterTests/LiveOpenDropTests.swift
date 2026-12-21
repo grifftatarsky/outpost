@@ -73,14 +73,44 @@ struct LiveOpenDropContractTests {
             #expect(participant.userIdentity.lookupInfo?.emailAddress == nil, "the owner sees a participant's email address")
             #expect(participant.userIdentity.lookupInfo?.phoneNumber == nil, "the owner sees a participant's phone number")
         }
+        _ = try await board.read("owner-seen")
         try await cloud.deleteOwnOpenDrop(invite, in: LiveDrop.nobody)
     }
 
-    @Test(.enabled(if: LivePairRun.role == "bob"))
-    func d9JoinAndWrite() async throws {
+    @Test("D9, guarantee 8: the participant sees no name, email address or phone number of the owner, before joining or after",
+        .enabled(if: LivePairRun.role == "bob"))
+    func d9WhatAParticipantSeesOfTheOwner() async throws {
         let cloud = try await LiveCloudKit.mailbox()
-        try await OpenDropContract.run(
-            .d9, as: .participant, on: cloud, board: LivePairBoard(), afterWrite: LiveCloudKit.afterWrite(cloud))
+        let board = LivePairBoard()
+        let drop = try #require(OpenDropContract.link(from: try await board.read(OpenDropContract.boardName(.d9, .owner, "link"))))
+        let container = CKContainer.default()
+        let before = try await container.shareMetadata(for: drop.url)
+        try await OpenDropContract.run(.d9, as: .participant, on: cloud, board: board, afterWrite: LiveCloudKit.afterWrite(cloud))
+        let after = try await container.shareMetadata(for: drop.url)
+        let me = after.share.currentUserParticipant?.userIdentity.userRecordID
+
+        var seen: [(String, CKUserIdentity)] = [
+            ("before joining, ownerIdentity", before.ownerIdentity),
+            ("before joining, share.owner", before.share.owner.userIdentity),
+            ("after joining, ownerIdentity", after.ownerIdentity),
+            ("after joining, share.owner", after.share.owner.userIdentity),
+        ]
+        seen += after.share.participants.filter { $0.role != .owner && $0.userIdentity.userRecordID != me }
+            .map { ("after joining, another participant", $0.userIdentity) }
+        let lines = seen.map { place, identity in
+            [
+                place + ":",
+                "nameComponents=\(identity.nameComponents == nil ? "nil" : "PRESENT")",
+                "emailAddress=\(identity.lookupInfo?.emailAddress == nil ? "nil" : "PRESENT")",
+                "phoneNumber=\(identity.lookupInfo?.phoneNumber == nil ? "nil" : "PRESENT")",
+            ].joined(separator: " ")
+        }
+        try await LivePair.leave(lines.joined(separator: "\n"), as: "owner-seen")
+        for (place, identity) in seen {
+            #expect(identity.nameComponents == nil, "the participant sees a name, \(place)")
+            #expect(identity.lookupInfo?.emailAddress == nil, "the participant sees an email address, \(place)")
+            #expect(identity.lookupInfo?.phoneNumber == nil, "the participant sees a phone number, \(place)")
+        }
     }
 
     @Test(.enabled(if: LivePairRun.role == "alice"))
