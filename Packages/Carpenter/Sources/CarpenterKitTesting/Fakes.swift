@@ -158,8 +158,11 @@ public actor InMemoryMailbox: Mailbox, MediaMailbox {
         public let reached: Set<String>
     }
 
-    private let clock: any Clock
+    let clock: any Clock
     private var store = LocalPairStore()
+    var openDrops = LocalDropStore()
+    var refusesOpenDrops = false
+    var failsNextOpenDropWrite = false
     private var pendingFailure: MailboxError?
     private var packetFailures: [Int: MailboxError] = [:]
     private var uploadFailures: [Int: MailboxError] = [:]
@@ -236,7 +239,7 @@ public actor InMemoryMailbox: Mailbox, MediaMailbox {
 
     private var signedInAs: String?
 
-    private func seat(_ pairs: Pairs) -> String { signedInAs ?? LocalPairStore.account(of: pairs.me) }
+    func seat(_ pairs: Pairs) -> String { signedInAs ?? LocalPairStore.account(of: pairs.me) }
 
     public nonisolated func signedIn(as account: String) -> SignedInMailbox { SignedInMailbox(base: self, account: account) }
 
