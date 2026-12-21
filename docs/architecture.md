@@ -94,8 +94,10 @@ The seam is `OpenDropMailbox`, beside `Mailbox` the way `MediaMailbox` is: the o
 reads, writes into, sweeps and deletes its own drops, and a participant reads, writes and leaves one
 it holds a link to. `Mailbox` itself does not change. `InMemoryMailbox` keeps drops in a
 `LocalDropStore`, apart from the pair spaces, storing the two fields as a record would; it lets any
-participant change or delete any note, which is harsher than iCloud may be. `OpenDropContract` holds
-its rules, D1 to D10, so the iCloud drop can be held to the same code. See
+participant change or delete any note, which is harsher than iCloud may be. A read returns every
+record in the drop: one with a field missing, of another type or extra comes back with no kind and its
+whole stored size, so the sweep deletes it and the trip wire counts it. `OpenDropContract` holds its
+rules, D1 to D11, so the iCloud drop can be held to the same code. See
 [the design](designs/open-invite.md) and
 [the decision](decisions.md#an-open-link-writes-into-a-drop-zone-in-the-inviters-icloud-for-one-invite-and-one-day).
 
