@@ -315,4 +315,9 @@ enum Domain {
     static let attachment = "carpenter.attachment.v1"
     static let membershipAttestation = "carpenter.membership-attestation.v1"
     static let roomFounding = "carpenter.room-founding.v1"
+
+    static let openInvite = "carpenter.open-invite.v1"
+    static let openClaim = "carpenter.open-claim.v1"
+    static let openReply = "carpenter.open-reply.v1"
+    static let openSeal = "carpenter.open-seal.v1"
 }
