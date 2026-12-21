@@ -81,6 +81,7 @@ extension AppSession {
         keepTrackOf(await inDoubt.taken())
         if mode == .full {
             await doWhatIsOwed(after: report, through: session)
+            await settleOpenInvites(through: mailbox)
         }
 
         update(\.forks, to: replica.forks)
