@@ -43,7 +43,7 @@ extension CloudKitMailbox: OpenDropMailbox {
             case .success(let share)?:
                 guard let openedAt = share.creationDate else { throw MailboxError.unavailable }
                 listed.append(OpenDropSummary(invite: drop.invite, openedAt: openedAt))
-            case .failure(let error as CKError)? where error.code == .unknownItem:
+            case .failure(let error as CKError)? where Self.dropGone.contains(error.code):
                 continue
             case .failure(let error)?:
                 throw error
