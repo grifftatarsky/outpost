@@ -20,8 +20,9 @@ iCloud zone, "Build with limits". The guarantees and limits below are that doc's
 are **approved with the doc**. Two more, marked PROPOSED, were added while cutting the work into
 tickets and wait on his yes.
 
-Status: being built in three parts. M35 builds the values, the seals and the drop's seam with its fake;
-M56 builds the session on them; M57 puts the drop on iCloud. Nothing here has run over iCloud.
+Status: being built in three parts. M35 built the values, the seals and the drop's seam with its fake.
+M56 built the session on them, and every test named below for M35 and M56 runs under `swift test`
+against the in-memory drop. M57 puts the drop on iCloud. Nothing here has run over iCloud.
 
 <!-- COPY END 6a94af2d -->
 
@@ -115,3 +116,76 @@ checkout while it changes. So:
 - "First" is the read order, not iCloud's record time (b above).
 
 <!-- COPY END 0eb1e667 -->
+
+<!-- COPY BEGIN a9c33d17 [NEEDS HUMAN REVIEW] -->
+
+## The session, as built (M56)
+
+> **Built, unproven on iCloud.** Everything below runs against the in-memory drop under `swift test`.
+> No drop exists in anybody's iCloud until M57.
+
+**The calls.** `AppSession.makeOpenInvite(in:mode:scheme:through:)` makes the drop, issues the link
+under the drop's id, saves it as `waiting` and only then returns the link; if issuing or saving fails
+it deletes the drop. `takeOpenInvite(from:scheme:through:)` checks the link, joins the drop by reading
+it, makes a fresh code, signs and seals the claim, saves it as `claimed` and writes it.
+`rescindOpenInvite(_:through:)` deletes the drop from any of the inviter's devices.
+`confirmOpenInviteMatch` and `refuseOpenInviteMatch` are the two buttons of a secure link, on either
+phone. `openInviteStatus`, `takenOpenInviteStatus`, `openInvites(in:)` and `openInviteLink` are what a
+screen reads; the status is worked out from the stored stage and the room's roster each time, never
+stored.
+
+**What a round does.** After what is owed, on a full round only, one settle at a time:
+
+1. The making device, for each link it made: a drop it did not delete itself is gone, so the link is
+   ended (past its end) or rescinded (before it), and an invitation it issued that has not let anybody
+   in is taken back. Past the end, it ends the link and deletes the drop. Once the person is in, it
+   deletes the drop.
+2. Otherwise it reads the drop. More than 20 notes or more than 262,144 bytes trips the link. Then
+   the sweep: while waiting, it keeps only well-formed claims (the right name, kind and size, opening
+   under this invite, a proof that verifies, a name that is the claim's hash, a code that is not its
+   own or a member's); once spent, only the taken claim's note and its own answer. Everything else
+   goes in one sweep.
+3. While waiting, it spends the link on the kept claim whose name sorts first, and saves that before
+   anything else. From spent, it issues today's invitation (a plain link appends the join request at
+   once; a secure link signs and appends nothing), saves it, writes the answer, and saves `answered`.
+   From answered, a reply signed by the claim's code keys means the answer was read: it saves that,
+   then deletes the drop. In a secure link the reply's nonce must open the commitment, or the reply is
+   ignored.
+4. Any device of the inviter deletes a drop whose iCloud open time is more than a day and ten minutes
+   old, whether it made it or not.
+5. The opener's phone, for each link it took: a drop that is gone before an answer ends its part
+   (`gone`). An answer is taken only if it names this member, is signed with the link's keys, is for
+   the link's room, answers this claim's code and ends no later than the link. Then it writes the
+   reply over its own claim, leaves the drop, and in a plain link takes the invitation with today's
+   `redeem`. A claim somebody deleted is written again.
+
+**Taken by Claude while building, PROPOSED.** Each is a default, not a constraint.
+
+- A spent mark that cannot be saved leaves the link dead, the same as a restart between the spend and
+  the answer. The other way puts the link back to waiting in memory, so a disk that failed once does
+  not cost the link; it was not taken because one rule is easier to show safe than two.
+- Closing a link before its end (rescind, a drop gone, the trip wire, a dead link) takes back an
+  invitation the room shows as open whose joiner and commitment are the taken claim's, even when the
+  device lost the copy it issued. A link that simply ends writes nothing: the invitation lapses at the
+  same moment.
+- The opener keeps the signed claim, not the link's secret, so it can write the same claim again. The
+  making device keeps the secret, so it can show the link again; `openInviteLink` returns it only
+  while the link is waiting.
+- The opener joins the drop before saving anything, so a drop that is refused or gone saves nothing.
+  A claim write that fails for any other reason is kept and written again on the next round.
+- `OpenInvite.issue` gained an overload that takes the id, because the drop must exist before the
+  link can name it and the drop is named after the link's id.
+
+**For the owner.** In a secure link neither phone tells the other about They Do Not Match: the drop is
+deleted once the reply is read, as the limit says, so there is nowhere to write it. Each side learns
+the other's "no" only when the link ends. And the inviter's other devices can rescind a link, by
+deleting its drop, but cannot run its compare or show its status: the link's state lives on the
+device that made it.
+
+**What two tests check, exactly.** `theOpenerLearnsNoNameNoMemberAndNoContent` searches the link, the
+answer and the opener's state file for three shared names, two room names, a message and the other
+members' ids; it sets no picture, so pictures are covered only by the answer carrying none.
+`aSyncPacketIsByteForByteWhatItWas` compares the field names of every packet written during a link
+join with those of a code join; packets are sealed with fresh keys, so their bytes cannot be compared.
+
+<!-- COPY END a9c33d17 -->

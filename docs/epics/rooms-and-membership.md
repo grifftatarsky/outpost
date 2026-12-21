@@ -1598,6 +1598,24 @@ passes on Griff's Mac: **not run on any phone.**
 
 <!-- COPY END 8c481d4d -->
 
+<!-- COPY BEGIN 2c413a76 [NEEDS HUMAN REVIEW] -->
+
+## Open links
+
+> **Built, unproven on iCloud.** The session runs an open link end to end against the in-memory drop
+> under `swift test`. The drop is not on iCloud yet (M57), and no screen offers a link.
+
+An open link lets somebody join without sending their code first, in two kinds. **Send a Link**: the
+first person to open it joins. **Send a Secure Link**: the first person to open it and the inviter
+each see a phrase, read it to each other, and nobody joins until both press They Match; either
+pressing They Do Not Match kills the link. A link lasts a day and admits one person, and the joining
+itself is today's: a join request, the invitation, the confirmation, and the room's own rule for who
+gets in. The guarantees and the limits on the drop, each with the tests that try to break it, are in
+[the design](../designs/open-invite.md), which Griff approved: "Yes, doc first", then "Build with
+limits".
+
+<!-- COPY END 2c413a76 -->
+
 <!-- COPY BEGIN 47d9a5d0 [NEEDS HUMAN REVIEW] -->
 
 ## Test plan

@@ -79,9 +79,9 @@ developer's costs do not grow with the number of people using the app.
 ### An open link's drop
 
 > **Partly built.** The values, the seals and the seam below are in `CarpenterKit`, with an in-memory
-> fake held to a contract. The session that uses them and the iCloud side are not built, so no drop
-> exists in anybody's iCloud yet, and "nobody writes anywhere but their own iCloud" is still true of
-> the build.
+> fake held to a contract, and the session uses them (`AppSession+OpenInvites.swift`). The iCloud side
+> is not built, so no drop exists in anybody's iCloud yet, and "nobody writes anywhere but their own
+> iCloud" is still true of the build.
 
 An open link is the one exception the owner allowed to "nobody writes anywhere but their own
 iCloud": for one invite and at most a day, the inviter keeps a **drop**, a zone named `Open-` and the
@@ -100,6 +100,20 @@ its rules, D1 to D10, so the iCloud drop can be held to the same code. See
 [the decision](decisions.md#an-open-link-writes-into-a-drop-zone-in-the-inviters-icloud-for-one-invite-and-one-day).
 
 <!-- COPY END 5ca61f86 -->
+
+<!-- COPY BEGIN 2dd0a98d [NEEDS HUMAN REVIEW] -->
+
+**In the session.** A link is state on the device that made it (`PersistedState.openInvitesMade`) and
+on the phone that opened it (`openInvitesTaken`); neither is synced, and the room's log learns of a
+link only as today's join request, confirmation and, when it is taken back, rescind. A full sync
+round ends with `settleOpenInvites`, after what is owed: the making device reads, trips, sweeps,
+spends, answers and deletes its drops; every device of the inviter deletes drops past their end; the
+opener's phone reads its answer and writes its reply. The spent mark is always on disk before the
+answer is issued, and a stage is always on disk before the drop it ends is deleted, so a drop this
+device deleted is never read as a rescind. The order and the rules are in
+[the design](designs/open-invite.md#the-session-as-built-m56).
+
+<!-- COPY END 2dd0a98d -->
 
 <!-- COPY BEGIN af6d6fe5 [NEEDS HUMAN REVIEW] -->
 

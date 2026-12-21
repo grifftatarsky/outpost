@@ -1329,8 +1329,8 @@ comparison as matching is a note to yourself; it is not sent to anybody.
 carries a secret that proves its holder may knock, and names a drop in the inviter's iCloud where the
 knock is left. Everything in the drop is sealed to one person before it is written. The guarantees and
 limits are in [the design](designs/open-invite.md). The values, seals and signatures below are in the
-package; the session that uses them and the iCloud drop are not built yet, and nothing here has run
-over iCloud.
+package, and the session uses them; the iCloud drop is not built yet, and nothing here has run over
+iCloud.
 
 **The keys, seals and signatures, and what each is bound to.**
 
@@ -1370,6 +1370,34 @@ traced for this section. This is put to Griff as a question in
 [the open questions](open-questions.md#a-removed-device-can-read-the-knocks-on-an-open-link).
 
 <!-- COPY END cd717b7d -->
+
+<!-- COPY BEGIN 2f1b69cc [NEEDS HUMAN REVIEW] -->
+
+**What each phone checks before acting on a note (the session).** The session adds no key, seal or
+signature; it decides which of the ones above it believes.
+
+- **The making device takes a claim** only if it is named `claim-` and the hash of its own proof, is
+  of kind `claim`, opens under this invite, carries a proof made with this link's claim key over this
+  invite's id, and names a code that is neither its own member's nor somebody already in the room.
+  Which claim it takes is decided by name order, never by a time somebody else wrote.
+- **The opener takes an answer** only if it opens under this invite and kind `answer` with the
+  opener's identity, points at the opener's own claim, and carries an invitation that passes today's
+  `inspect` (it names this member, is signed by the inviter it names, and has not ended), whose
+  inviter keys are the link's, whose room is the link's, whose commitment is the one in the opener's
+  claim, and which ends no later than the link.
+- **The making device takes a reply** only if it opens under this invite and kind `reply`, points at
+  the taken claim, and is signed by the identity key in that claim's code. In a secure link its nonce
+  must open the commitment the attestation was signed over, or it is ignored.
+- **A secure link's attestation** is signed by today's `MembershipAttestation.issue`, ending at the
+  link's end, and is not appended to the room until the inviter presses They Match. The phrase both
+  phones show is today's `verificationPhrase` over it and the opener's nonce.
+
+**What sits on disk.** The making device's state file keeps the link's claim secret, so it can show
+the link again; the opener's keeps its signed claim and the answer. Both are under the device's file
+protection, as the join nonces in the same file already are, and are not sealed by the app. Whoever
+can read the making device's state file holds the link, which is no more than whoever it was sent to.
+
+<!-- COPY END 2f1b69cc -->
 
 <!-- COPY BEGIN d6713b39 [NEEDS HUMAN REVIEW] -->
 

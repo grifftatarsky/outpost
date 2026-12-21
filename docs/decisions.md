@@ -3811,9 +3811,36 @@ change or delete mail to anybody, and each pair space is still read by its one n
 number reaches the inviter, or that iCloud will not let a non-owner join and write.
 
 **Status: being built.** The values, the seals and the drop's seam with its fake are in the package
-(M35); the session (M56) and the CloudKit drop (M57) are not started. Nothing has run over iCloud.
+(M35), and the session runs on them against the in-memory drop (M56); the CloudKit drop (M57) is not
+started. Nothing has run over iCloud.
 
 <!-- COPY END faad2b46 -->
+
+<!-- COPY BEGIN a1d71778 [NEEDS HUMAN REVIEW] -->
+
+### An open link that cannot keep its spent mark is dead, and closing one early takes back what it issued
+
+**PROPOSED 2026-12-21 by Claude** — a default, not a constraint. He has not ruled on this.
+
+What was chosen, while building the session for open links:
+
+- A spent mark that cannot be written to disk ends the link, exactly as a restart between the spend
+  and the answer does (which the approved design rules dead). Nothing is answered.
+- A link closed before its end (rescinded on any device, its drop found gone, the trip wire, a dead
+  link) takes back the invitation it issued if the room still shows it open and its joiner is not in,
+  finding it by the taken claim's joiner and commitment. A link that reaches its end writes nothing:
+  its invitation lapses at the same moment.
+- The opener keeps its signed claim, not the link's secret; the making device keeps the secret, and
+  shows the link again only while it is waiting.
+
+**Cost:** a disk that fails once while spending costs the inviter the link, and they make another. A
+rescind adds an `invitationRescinded` entry to the room, as rescinding a code invite does.
+
+**What would change it:** Griff choosing to keep a link alive after a failed write, which means
+putting the stage back in memory and showing that a second claim can never be answered after it.
+Details and tests are in [the design](designs/open-invite.md#the-session-as-built-m56).
+
+<!-- COPY END a1d71778 -->
 
 <!-- COPY BEGIN 43664413 [NEEDS HUMAN REVIEW] -->
 
