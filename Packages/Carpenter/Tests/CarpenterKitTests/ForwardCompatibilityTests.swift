@@ -143,6 +143,25 @@ extension ForwardCompatibilityTests {
                 confirmedAt: stamp.at)
         ]
         state.phraseNonces = ["Y29tbWl0bWVudA==": Data(repeating: 9, count: 32)]
+        let opener = Identity.generate()
+        let (open, secret) = try OpenInvite.issue(in: room, mode: .compareFirst, by: inviter, at: stamp.at, drop: link)
+        let code = JoinerCode(
+            keys: opener.publicKeys, commitment: JoinCommitment.of(Data(repeating: 6, count: 32)),
+            pair: try SignedPairLink.sign(link, by: opener))
+        let claim = try OpenClaim.make(for: open, secret: secret, code: code)
+        let answer = Invite(
+            attestation: try MembershipAttestation.issue(
+                joining: room, code: code, by: inviter, at: stamp.at, lasting: open.lifetime),
+            pair: try SignedPairLink.sign(link, by: inviter), opening: Data(repeating: 6, count: 32))
+        var made = OpenInviteMade(invite: open, secret: secret, stage: .comparing)
+        made.claim = claim.hash
+        made.code = code
+        made.issued = answer
+        made.opening = Data(repeating: 6, count: 32)
+        state.openInvitesMade = [made]
+        var taken = OpenInviteTaken(invite: open, claim: claim, stage: .replied)
+        taken.answer = answer
+        state.openInvitesTaken = [taken]
         state.wantsWhatWasSaid = true
         var mail = SiblingMail()
         let sibling = DeviceID(rawValue: Data(repeating: 0x5B, count: 32))
