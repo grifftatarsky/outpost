@@ -247,4 +247,60 @@ struct AnsweringIsNotTheSameAsNotAnsweringTests {
             session.answerStampAboutRestores == first,
             "an unchanged answer was stamped again, so every check-up would churn the feed")
     }
+
+    @Test("A drop note over the ceiling is refused here, as the iCloud drop refuses it, before anything is stored")
+    func aDropNoteOverTheCeilingIsRefused() async throws {
+        let mailbox = InMemoryMailbox()
+        let owner = Pairs(me: Identity.generate().id, hints: [:])
+        let opener = Pairs(me: Identity.generate().id, hints: [:])
+        let invite = UUID()
+        let drop = try await mailbox.makeOpenDrop(for: invite, in: owner)
+        let over = OpenDropNote(name: "claim-over", kind: "claim", sealed: Data(count: OpenDropRules.noteByteCeiling))
+
+        await #expect(throws: OpenInviteError.tooLarge(bytes: 4_101, ceiling: 4_096)) {
+            try await mailbox.writeTheirOpenDrop(over, to: drop, in: opener)
+        }
+        await #expect(throws: OpenInviteError.tooLarge(bytes: 4_101, ceiling: 4_096)) {
+            try await mailbox.writeOwnOpenDrop(over, to: invite, in: owner)
+        }
+        #expect(await mailbox.openDropNoteCount(of: invite) == 0)
+        #expect(await mailbox.openDropParticipants(of: invite).isEmpty, "a refused write still joined the drop")
+    }
+
+    @Test("A deleted drop is gone here, for its owner and for whoever holds its link")
+    func aDeletedDropIsGone() async throws {
+        let mailbox = InMemoryMailbox()
+        let owner = Pairs(me: Identity.generate().id, hints: [:])
+        let opener = Pairs(me: Identity.generate().id, hints: [:])
+        let invite = UUID()
+        let drop = try await mailbox.makeOpenDrop(for: invite, in: owner)
+        _ = try await mailbox.readTheirOpenDrop(drop, in: opener)
+        try await mailbox.deleteOwnOpenDrop(invite, in: owner)
+
+        let note = OpenDropNote(name: "claim-late", kind: "claim", sealed: Data(count: 8))
+        await #expect(throws: OpenInviteError.gone) { try await mailbox.readTheirOpenDrop(drop, in: opener) }
+        await #expect(throws: OpenInviteError.gone) { try await mailbox.writeTheirOpenDrop(note, to: drop, in: opener) }
+        await #expect(throws: OpenInviteError.gone) { try await mailbox.readOwnOpenDrop(invite, in: owner) }
+        await #expect(throws: OpenInviteError.gone) { try await mailbox.writeOwnOpenDrop(note, to: invite, in: owner) }
+        await #expect(throws: OpenInviteError.gone) { try await mailbox.deleteOwnOpenDrop(invite, in: owner) }
+        let forged = PairLink(account: "_somebody", url: drop.url)
+        await #expect(throws: OpenInviteError.gone) { try await mailbox.readTheirOpenDrop(forged, in: opener) }
+    }
+
+    @Test("A mailbox that refuses drops refuses to make one and to join one, as an account without them does")
+    func aRefusedDropIsUnavailable() async throws {
+        let mailbox = InMemoryMailbox()
+        let owner = Pairs(me: Identity.generate().id, hints: [:])
+        let opener = Pairs(me: Identity.generate().id, hints: [:])
+        let drop = try await mailbox.makeOpenDrop(for: UUID(), in: owner)
+        await #expect(throws: OpenInviteError.yourOwnLink) { try await mailbox.readTheirOpenDrop(drop, in: owner) }
+        await mailbox.refuseOpenDrops()
+
+        await #expect(throws: OpenInviteError.unavailable) { try await mailbox.makeOpenDrop(for: UUID(), in: owner) }
+        await #expect(throws: OpenInviteError.unavailable) { try await mailbox.readTheirOpenDrop(drop, in: opener) }
+        await #expect(throws: OpenInviteError.unavailable) {
+            try await mailbox.writeTheirOpenDrop(
+                OpenDropNote(name: "claim-x", kind: "claim", sealed: Data(count: 8)), to: drop, in: opener)
+        }
+    }
 }
