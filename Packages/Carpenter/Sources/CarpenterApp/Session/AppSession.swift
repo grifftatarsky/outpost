@@ -143,6 +143,7 @@ public final class AppSession {
     @ObservationIgnored var repairsAnswered: Set<RepairID> = []
     @ObservationIgnored var cachedLinksHeard: [ParticipantID: [PairLink]]?
     @ObservationIgnored var pairingUp: Task<Void, Never>?
+    @ObservationIgnored var settlingOpenInvites: Task<Void, Never>?
     @ObservationIgnored var addressBook = AddressBook()
     @ObservationIgnored var addressBookLoaded = false
     @ObservationIgnored var addressBookWriting: Task<Bool, Never>?
