@@ -3777,6 +3777,44 @@ accounts.
 
 <!-- COPY END cd3e5ba0 -->
 
+<!-- COPY BEGIN faad2b46 [NEEDS HUMAN REVIEW] -->
+
+### An open link writes into a drop zone in the inviter's iCloud, for one invite and one day
+
+**RULED by Griff, in the •bullet redesign.** On the design for open invite links (Send a Link and Send
+a Secure Link): "Yes, doc first", then, after reading it and asking for strict limits on the iCloud
+zone, "Build with limits". He gave leave to change Carpenter for open links and nothing else.
+
+What was chosen: an open link names a **drop**, one zone (`Open-<invite id>`) in the inviter's own
+private database, shared with public read-write permission, that anybody holding the link can write
+into. The opener writes a sealed claim there, the inviter's making device writes a sealed answer, and
+the opener a sealed reply. The doc's picks stand: one drop zone per link; a mismatch on a secure link
+kills it; the attestation ends with the link's 24 hours; no name is sent before joining; links use
+the app's own scheme, never a web domain.
+
+The limits, part of the build and not a later ticket: a claim is one fixed record of at most 4,096
+bytes with no assets; the zone is deleted when the first valid claim is answered and that answer is
+read, at rescind, at 24 hours by any device of the inviter, and when a sweep finds more than 20
+records or 262,144 bytes; every sync round deletes records that are not well-formed claims or the
+device's own answer; three live links per person. The guarantees and limits, each with its tests, are
+in [the design](designs/open-invite.md).
+
+**Cost:** for up to a day, anybody holding a link can write into the inviter's iCloud, and can burn
+the link or delete another opener's claim, until the inviter's next sync. Apple sees which accounts
+joined the drop and when.
+
+**What it leaves alone.** The promises of [each pair of people gets its own mailbox](#each-pair-of-people-gets-its-own-mailbox)
+still hold: the drop is its own zone, never read as a pair space, so nothing written into it can
+change or delete mail to anybody, and each pair space is still read by its one named reader.
+
+**What would change it:** a measurement that a public participant's name, email address or phone
+number reaches the inviter, or that iCloud will not let a non-owner join and write.
+
+**Status: being built.** The values, the seals and the drop's seam with its fake are in the package
+(M35); the session (M56) and the CloudKit drop (M57) are not started. Nothing has run over iCloud.
+
+<!-- COPY END faad2b46 -->
+
 <!-- COPY BEGIN 43664413 [NEEDS HUMAN REVIEW] -->
 
 ### Blocking takes a person off your space, and you off theirs
