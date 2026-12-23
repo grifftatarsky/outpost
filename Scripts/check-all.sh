@@ -194,13 +194,39 @@ release_leaves() {
     cat /tmp/release-check-build.log 2>/dev/null
     return $status
 }
+in_parts() {
+    local skipped="$1" parts="${SCAN_PARTS:-8}" listed suites part pattern output count ran=0 failed=0
+    shift
+    (cd Packages/Carpenter && swift build --build-tests "$@") || return
+    listed="$(cd Packages/Carpenter && swift test list --skip-build "$@" | grep -E '^[A-Za-z]+Tests\.')" || return
+    listed="$(grep -vE "$skipped" <<<"$listed")"
+    suites="$(cut -d/ -f1 <<<"$listed" | sort -u)"
+    for ((part = 0; part < parts; part++)); do
+        pattern="$(awk -v part="$part" -v parts="$parts" 'NR % parts == part' <<<"$suites" |
+            sed 's/[.()]/\\&/g' | paste -sd'|' -)"
+        [ -n "$pattern" ] || continue
+        output="$(mktemp)"
+        (cd Packages/Carpenter && swift test --skip-build "$@" --filter "^($pattern)(/|\$)" --skip "$skipped") 2>&1 |
+            tee "$output"
+        [ "${PIPESTATUS[0]}" -eq 0 ] || failed=1
+        count="$(sed -nE 's/.*Test run with ([0-9]+) tests? in .*/\1/p' "$output" | tail -1)"
+        ran=$((ran + ${count:-0}))
+        rm -f "$output"
+    done
+    printf 'ran %s of %s tests in %s parts\n' "$ran" "$(wc -l <<<"$listed" | tr -d ' ')" "$parts"
+    if [ "$ran" -ne "$(wc -l <<<"$listed")" ]; then
+        printf 'error: the parts did not run every test that was listed\n'
+        return 1
+    fi
+    return "$failed"
+}
 sanitized_suite() {
     local scratch=".build/sanitize-$1" runtime="$2" flags=() sanitizer
     shift 2
     for sanitizer in "$@"; do flags+=("--sanitize=$sanitizer"); done
     local timed
     timed="$(python3 Scripts/tests-tagged.py timing)" || return
-    (cd Packages/Carpenter && swift test --scratch-path "$scratch" "${flags[@]}" --skip "$timed") || return
+    in_parts "$timed" --scratch-path "$scratch" "${flags[@]}" || return
     local binary="Packages/Carpenter/$scratch/debug/CarpenterKitTests.xctest/Contents/MacOS/CarpenterKitTests"
     if ! otool -L "$binary" 2>&1 | grep -q "$runtime"; then
         printf 'error: %s is not linked into %s, so a clean run proves nothing\n' "$runtime" "$binary"

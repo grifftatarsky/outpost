@@ -279,6 +279,13 @@ without the runtime is clean and proves nothing. It skips the tests tagged `timi
 bound in wall-clock time; the instrumented code is several times slower, so they fail under a
 sanitizer for that reason alone. `Scripts/tests-tagged.py timing` prints which ones.
 
+A sanitizer step deals the suites into eight parts and runs them one after another (`SCAN_PARTS`
+changes the number). In one process a test's clock runs while it waits its turn on the main actor
+behind every other suite, and on GitHub's runner that wait alone passed the ten-minute limit: the
+scan of 2026-12-21 stopped four tests at 600 seconds whose cases take 5 to 10 seconds each when their
+suite runs alone under Thread Sanitizer. The step fails if the parts together ran fewer or more tests
+than the package lists.
+
 Undefined Behavior Sanitizer is Clang's, made for C, and the package has no C. Swift already stops on
 an overflow or an out-of-range index. Whether `-sanitize=undefined` adds any check to Swift code was
 not established; it rides in the same build as Address Sanitizer.
