@@ -535,19 +535,3 @@ machine's load. See [how the suite holds up](testing.md#how-the-package-suite-ho
   then. Not measured.
 
 <!-- COPY END 4165cfd0 -->
-
-<!-- COPY BEGIN 3e52ab28 [NEEDS HUMAN REVIEW] -->
-
-## A test that fails now and then, noticed 2026-12-12
-
-- **"A round that collects from four friends does not write its device mail once for each of them"
-  fails about one run in twelve.** It allows two mails and sometimes counts three. Measured on the
-  commit `main` and `bullet-sharing` share (`a058d29`): 2 failures in 24 runs of its suite alone; on
-  `bullet-sharing`, 1 in 12. `writeDownWhatIsOwed` starts a publish every time it writes entries to
-  disk, and a round calls it after each friend, so a round can write one mail for each friend who
-  brought something new. How many it does write depends on the order of the friends and on whether a
-  publish finishes before the next friend's entries arrive. The weekly scan fails on it for the same
-  reason, and so did the package suite in Checks on `ed1700a`. Publishing once, after everybody has been collected from, kept it within two in 10 runs of
-  10 with every publish made to finish early; that change is not in the build and waits for Griff.
-
-<!-- COPY END 3e52ab28 -->

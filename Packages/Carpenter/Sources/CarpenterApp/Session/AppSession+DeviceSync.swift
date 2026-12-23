@@ -273,6 +273,7 @@ extension AppSession {
         notePhotosOwed(taken)
         await persistOrReport("history from another of your devices") {
             try await writeDownWhatIsOwed()
+            sendOwnEntries()
         }
 
         persisted.certificates = knownCertificates()

@@ -40,6 +40,7 @@ extension AppSession {
             }
         }
         do { try await writeDownOrReport() } catch { firstFailure = firstFailure ?? error }
+        sendOwnEntries()
         guard enrolment != nil, !thisDeviceWasRemoved else { throw AppSessionError.noIdentity }
         if mode == .full { await signFor(collected, through: session) }
         await oweNewKeysWhereARemovedDeviceHoldsOne()
@@ -390,7 +391,6 @@ extension AppSession {
             entriesNotWrittenDown.removeFirst(owed.count)
             notePhotosOwed(owed)
         }
-        sendOwnEntries()
     }
 
     private func saveKeysStillOwed() async throws {

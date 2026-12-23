@@ -94,7 +94,9 @@ struct ASecondDeviceSendsAfterWhatItsMemberCollectedTests {
             await g.relay(of: "Bob").names(from: phone).count { if case .mail = $0.kind { true } else { false } }
         }
         let before = await mails()
+        for call in 1...100 { await g.door("Bob").before(call: call) { @MainActor in try? await g.quiesce() } }
         await g.takeTurns("Bob")
+        await g.door("Bob").forgetSteps()
         let written = await mails() - before
         for name in friends {
             #expect(g.shows("from \(name)", in: room, on: "Bob"), "Bob's phone never read \(name)")
