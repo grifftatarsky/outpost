@@ -231,7 +231,7 @@ struct OpenInviteWireTests {
         #expect(OpenDropRules.expiryGrace == 600)
         #expect(OpenDropRules.tripNotes == 20)
         #expect(OpenDropRules.tripBytes == 262_144)
-        #expect(OpenDropRules.liveLinksPerPerson == 3)
+        #expect(OpenDropRules.liveLinksPerPerson == 20)
 
         let hash = Data(repeating: 0xAB, count: 32)
         #expect(OpenClaim.noteName(for: hash) == "claim-" + String(repeating: "ab", count: 32))

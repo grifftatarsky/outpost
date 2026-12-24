@@ -52,7 +52,7 @@ public enum OpenDropRules {
 
     public static let tripBytes = 262_144
 
-    public static let liveLinksPerPerson = 3
+    public static let liveLinksPerPerson = 20
 
     public static func weigh(_ note: OpenDropNote) -> Int {
         note.storedBytes

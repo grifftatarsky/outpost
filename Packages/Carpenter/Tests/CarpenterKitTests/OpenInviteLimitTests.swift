@@ -350,10 +350,10 @@ struct OpenInviteLimitTests {
         #expect(!scene.isIn(bea))
     }
 
-    // MARK: L5, three live links per person
+    // MARK: L5, live links per person
 
-    @Test("A fourth live link is refused")
-    func aFourthLinkIsRefused() async throws {
+    @Test("A live link past the limit is refused")
+    func aLinkPastTheLimitIsRefused() async throws {
         let scene = try await OpenLinkScene.make()
         for _ in 0..<OpenDropRules.liveLinksPerPerson { _ = try await scene.link(.firstToOpen) }
         await #expect(throws: OpenInviteError.tooManyLive) { try await scene.link(.compareFirst) }
@@ -378,9 +378,9 @@ struct OpenInviteLimitTests {
     func theCountIsThePersonsAcrossDevices() async throws {
         let scene = try await OpenLinkScene.make(devices: true)
         let tablet = try await scene.sibling()
-        _ = try await scene.link(.firstToOpen, by: tablet)
-        _ = try await scene.link(.firstToOpen, by: tablet)
-        _ = try await scene.link(.firstToOpen)
+        for made in 0..<OpenDropRules.liveLinksPerPerson {
+            _ = made.isMultiple(of: 2) ? try await scene.link(.firstToOpen) : try await scene.link(.firstToOpen, by: tablet)
+        }
 
         await #expect(throws: OpenInviteError.tooManyLive) { try await scene.link(.firstToOpen) }
         await #expect(throws: OpenInviteError.tooManyLive) { try await scene.link(.firstToOpen, by: tablet) }
