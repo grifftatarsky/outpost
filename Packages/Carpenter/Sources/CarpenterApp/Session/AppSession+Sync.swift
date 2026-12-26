@@ -335,7 +335,7 @@ extension AppSession {
                 in: onArrival.sealed, readableFrom: received.readableFrom, keysArrivedAt: keysArrived
             ).timed
         }
-        await noteRemovals(timed)
+        await noteRemovals(timed, among: received.integrated)
 
         try await writeDownOrReport()
 

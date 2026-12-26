@@ -90,6 +90,7 @@ extension AppSession {
         }
 
         let account = try? await mailbox.account(in: pairs)
+        var owed: [(peer: ParticipantID, link: PairLink)] = []
         let everyone = Set(peers().map(\.them)).union(persisted.pairBook.keys).subtracting(closing)
         for peer in everyone where pairs.hints[peer] != nil {
             let theirs = link(for: peer)
@@ -104,12 +105,11 @@ extension AppSession {
             if let theirs, (try? await mailbox.reads(peer, in: pairs)) != true {
                 await join(theirs, of: peer, through: mailbox, in: pairs)
             }
-            if persisted.pairBook[peer]?.announced != url, let account,
-                await announce(PairLink(account: account, url: url), to: peer)
-            {
-                persisted.pairBook[peer, default: PairBookEntry()].announced = url
+            if persisted.pairBook[peer]?.announced != url, let account {
+                owed.append((peer, PairLink(account: account, url: url)))
             }
         }
+        await announce(owed)
     }
 
     private func standApart(from peer: ParticipantID, through mailbox: any Mailbox, in pairs: Pairs) async throws {
@@ -204,18 +204,32 @@ extension AppSession {
         persisted.pairBook[peer, default: PairBookEntry()].theirs = link
     }
 
-    private func announce(_ link: PairLink, to peer: ParticipantID) async -> Bool {
-        guard let me = enrolment?.identity.id, let secret = baseSecret(with: peer),
-            let room = roomShared(with: peer)
-        else { return false }
-        do {
-            try await append(try Payload.pairLink(try PairLinkBody.seal(link, from: me, to: peer, with: secret)), to: room)
-            return true
-        } catch {
-            Diagnostics.sync.error(
-                "pairs: could not send a link to somebody: \(String(describing: error), privacy: .public)")
-            return false
+    private func announce(_ links: [(peer: ParticipantID, link: PairLink)]) async {
+        var sealed: [RoomID: [(peer: ParticipantID, url: URL, writing: Writing)]] = [:]
+        for (peer, link) in links {
+            guard let me = enrolment?.identity.id, let secret = baseSecret(with: peer),
+                let room = roomShared(with: peer)
+            else { continue }
+            do {
+                let payload = try Payload.pairLink(try PairLinkBody.seal(link, from: me, to: peer, with: secret))
+                sealed[room, default: []].append((peer, link.url, Writing(payload: payload)))
+            } catch {
+                Self.couldNotSendALink(error)
+            }
         }
+        for (room, told) in sealed {
+            do {
+                try await append(told.map(\.writing), to: room)
+                for (peer, url, _) in told { persisted.pairBook[peer, default: PairBookEntry()].announced = url }
+            } catch {
+                Self.couldNotSendALink(error)
+            }
+        }
+    }
+
+    private static func couldNotSendALink(_ error: any Error) {
+        Diagnostics.sync.error(
+            "pairs: could not send a link to somebody: \(String(describing: error), privacy: .public)")
     }
 
     func roomShared(with peer: ParticipantID) -> RoomID? {

@@ -140,20 +140,27 @@ extension AppSession {
         return (timed, sealed)
     }
 
-    func noteRemovals(_ timed: [Entry]) async {
+    func noteRemovals(_ timed: [Entry], among arrived: [Entry]) async {
         guard let me = enrolment?.identity.id else { return }
-        for entry in timed where entry.author != me {
-            guard let room = entry.room, let storedAt = persisted.claimTimes[entry.hash],
-                let payload = chain(sealing: entry).flatMap(entry.opened(using:)), payload.type == .removal,
-                let body = try? payload.decode(RemovalBody.self), body.removed != me,
-                roster(of: room).members.contains(me)
-            else { continue }
+        let invitations = arrived.filter { projection.type(of: $0.hash) == .joinRequest }
+        let (reading, arriving) = (Set(timed.map(\.hash)), Set(arrived.map(\.hash)))
+        for room in Set((timed + invitations).compactMap(\.room)) {
+            let roster = roster(of: room)
+            guard roster.members.contains(me) else { continue }
+            let toNote = projection.removalsToNote(
+                reading: reading, arriving: arriving, in: room, shownBy: roster, opening: payloadOpener())
             do {
-                try await append(
-                    try Payload.removalNoted(entry.hash, storedAt: storedAt), to: room, readableAt: entry.payload.epoch)
+                let notes = try toNote.compactMap { entriesByHash[$0] }.compactMap { removal in
+                    try persisted.claimTimes[removal.hash].map { storedAt in
+                        Writing(
+                            payload: try Payload.removalNoted(removal.hash, storedAt: storedAt),
+                            readableAt: removal.payload.epoch)
+                    }
+                }
+                if !notes.isEmpty { try await append(notes, to: room) }
             } catch {
                 Diagnostics.sync.error(
-                    "removal: could not note a removal this phone read (\(String(describing: error), privacy: .public))")
+                    "removal: could not note what this phone read (\(String(describing: error), privacy: .public))")
             }
         }
     }
