@@ -9,19 +9,22 @@ public struct Projection: Sendable {
     let outpostAuthorOrder: [ParticipantID]
     let chains: RoomChains
     let claimTimes: [EntryHash: Date]
+    let signatures: CheckedSignatures
     public let removalNoteIDs: Set<EntryHash>
     public let members: [ParticipantID: Member]
     public let supporterBadges: Set<ParticipantID>
 
     public init(
         viewer: ParticipantID, rendered: [RenderedEntry], chains: RoomChains = RoomChains(),
-        claimTimes: [EntryHash: Date] = [:], revealsNames: Bool = true, viewerName: String? = nil,
+        claimTimes: [EntryHash: Date] = [:], signatures: CheckedSignatures = CheckedSignatures(),
+        revealsNames: Bool = true, viewerName: String? = nil,
         nicknames: [ParticipantID: String] = [:], met: Set<ParticipantID>? = nil, anonPersona: AnonPersona = .default
     ) {
         self.viewer = viewer
         self.rendered = rendered
         self.chains = chains
         self.claimTimes = claimTimes
+        self.signatures = signatures
         var roomPositions: [RoomID: [Int]] = [:]
         var positionByID: [EntryHash: Int] = [:]
         var foundings: [RoomID: RenderedEntry] = [:]

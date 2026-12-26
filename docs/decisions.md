@@ -1084,6 +1084,14 @@ certificate was stored, and when the key that opens it arrived. A removal that a
 phone did not hold yet gets no time at all, and so no note. A member's devices pass these times to
 each other.
 
+A phone notes only the removal of somebody the room's log names, its founder or a person with an
+invitation. When one device removes the same person several times in one round, the phone notes the
+first, and a later one only if the remover had seen a new invitation in between or the room goes by
+that later one. A removal that arrives
+before the invitation of the person it names is noted when the invitation does. Notes decide only the
+order: which removals count, and what each cuts, takes in every removal and departure in the log
+(`RoomClaims`).
+
 **Telling.** The remover keeps the removal, and anything written after it, inside the room. It writes
 nothing at all to the removed person until another member's note of the removal arrives, or every
 other member's space holds a copy its own device wrote, and then it tells them. Each round it writes
@@ -1106,7 +1114,7 @@ member's removal first.
 which iCloud does not give across people's spaces.
 
 **Built** 2026-09-29, not yet run (`TellingTheRemovedLastTests`, `ASecondMembersNoteTests`,
-`TheRoomChainTests`). It crosses the network, so it is unproven until the rig runs it.
+`TheRoomChainTests`, `WhichRemovalsAreNotedTests`, `ManyRemovalsInARoomTests`). It crosses the network, so it is unproven until the rig runs it.
 
 <!-- COPY END fe38bc20 -->
 

@@ -117,11 +117,15 @@ public final class AppSession {
     @ObservationIgnored private var projectedRevision: UUID?
     var chains: [RoomID: EpochChain] = [:] {
         didSet {
-            if OpenedPayloads.keysWereForgotten(from: oldValue, to: chains) { openedPayloads.forget() }
+            if OpenedPayloads.keysWereForgotten(from: oldValue, to: chains) {
+                openedPayloads.forget()
+                checkedSignatures.forget()
+            }
             logChanged()
         }
     }
     @ObservationIgnored let openedPayloads = OpenedPayloads()
+    @ObservationIgnored let checkedSignatures = CheckedSignatures()
 
     private(set) var projectionGeneration = 0
 
@@ -322,6 +326,7 @@ public final class AppSession {
             rendered: LogRenderer.render(replica.allEntries, reading: renderStepReader()),
             chains: RoomChains(replica.allEntries),
             claimTimes: persisted.claimTimes,
+            signatures: checkedSignatures,
             revealsNames: persisted.preferences.isShowingOthersNames,
             viewerName: persisted.preferences.displayName?.value,
             nicknames: persisted.preferences.currentNicknames,
@@ -384,6 +389,20 @@ public final class AppSession {
         alsoFor extra: PairwiseSecret? = nil, readableAt readable: EpochNumber? = nil,
         sealedUnder chosen: (secret: EpochSecret, epoch: EpochNumber)? = nil
     ) async throws {
+        try await append(
+            [Writing(payload: payload, readableAt: readable)], to: room, isWall: isWall, alsoFor: extra, sealedUnder: chosen)
+    }
+
+    struct Writing {
+        let payload: Payload
+        var readableAt: EpochNumber? = nil
+    }
+
+    func append(
+        _ writings: [Writing], to room: RoomID?, isWall: Bool = false, alsoFor extra: PairwiseSecret? = nil,
+        sealedUnder chosen: (secret: EpochSecret, epoch: EpochNumber)? = nil
+    ) async throws {
+        let areAllPlumbing = writings.allSatisfy { PayloadType.plumbing.contains($0.payload.type) }
         guard let enrolment else { throw AppSessionError.noIdentity }
 
         if let room, !isWall {
@@ -394,7 +413,7 @@ public final class AppSession {
             if !roster.mayWrite(enrolment.identity.id) {
                 throw MembershipError.removedFromThisRoom
             }
-            if !PayloadType.plumbing.contains(payload.type), !canWrite(in: room) {
+            if !areAllPlumbing, !canWrite(in: room) {
                 throw MembershipError.soloNotVerified
             }
         }
@@ -408,7 +427,7 @@ public final class AppSession {
             try await persistEpoch(secret, at: .initial, for: chainRoom)
         }
         if persisted.rekeyBeforeWriting.contains(chainRoom) { try await rekeyBeforeWriting(chainRoom) }
-        if !PayloadType.plumbing.contains(payload.type), writesBelowAKeyARemovedMemberMade(in: chainRoom) {
+        if !areAllPlumbing, writesBelowAKeyARemovedMemberMade(in: chainRoom) {
             try await oweKeyRotation(in: chainRoom)
             try await rotateOwedKey(in: chainRoom)
         }
@@ -417,27 +436,36 @@ public final class AppSession {
             guard let enrolment = self.enrolment, let chain = chains[chainRoom] else {
                 throw AppSessionError.noIdentity
             }
-            let writing = chosen ?? writingKey(of: chainRoom).map { ($0.secret, $0.epoch) }
+            let key = chosen ?? writingKey(of: chainRoom).map { ($0.secret, $0.epoch) }
 
-            let entry = try Entry.append(
-                after: head,
-                author: enrolment.identity.id,
-                device: enrolment.device,
-                clock: replica.frontier,
-                wallTime: clock.now,
-                room: room,
-                payload: payload,
-                at: readable ?? writing?.epoch ?? chain.highestKnownEpoch ?? .initial,
-                sealedWith: readable == nil ? (writing.map { chain.choosing($0.secret, at: $0.epoch) } ?? chain) : chain,
-                alsoFor: extra,
-                roomLink: room.map { RoomLink(previous: roomHeads[$0]?.hash) }
-            )
-            guard SyncSession.fitsAPacket(entry) else { throw AppSessionError.tooBigToSend }
+            var entries: [Entry] = []
+            var roomHead = room.flatMap { roomHeads[$0] }
+            for writing in writings {
+                let readable = writing.readableAt
+                let entry = try Entry.append(
+                    after: entries.last?.link ?? head,
+                    author: enrolment.identity.id,
+                    device: enrolment.device,
+                    clock: replica.frontier,
+                    wallTime: clock.now,
+                    room: room,
+                    payload: writing.payload,
+                    at: readable ?? key?.epoch ?? chain.highestKnownEpoch ?? .initial,
+                    sealedWith: readable == nil ? (key.map { chain.choosing($0.secret, at: $0.epoch) } ?? chain) : chain,
+                    alsoFor: extra,
+                    roomLink: room.map { _ in RoomLink(previous: roomHead?.hash) }
+                )
+                guard SyncSession.fitsAPacket(entry) else { throw AppSessionError.tooBigToSend }
+                roomHead = entry.link
+                entries.append(entry)
+            }
 
-            try await storage.log.append([entry])
-            head = entry.link
-            if let room { roomHeads[room] = entry.link }
-            if case .forked(let fork) = try replica.integrate(entry) { forks.append(fork) }
+            try await storage.log.append(entries)
+            if let last = entries.last { head = last.link }
+            if let room { roomHeads[room] = roomHead }
+            for entry in entries {
+                if case .forked(let fork) = try replica.integrate(entry) { forks.append(fork) }
+            }
         }
         refresh()
     }

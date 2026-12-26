@@ -16,17 +16,12 @@ public struct RoomChains: Sendable {
         }
     }
 
-    func line(through heads: [EntryHash]) -> Set<EntryHash> {
-        var line: Set<EntryHash> = []
-        for head in heads {
-            guard let start = links[head] else { continue }
-            var current: EntryHash? = head
-            while let hash = current, let link = links[hash], link.feed == start.feed, link.room == start.room,
-                line.insert(hash).inserted
-            {
-                current = link.previous
-            }
-        }
-        return line
+    func author(of entry: EntryHash) -> ParticipantID? { links[entry]?.feed.author }
+
+    func previous(to entry: EntryHash) -> EntryHash? {
+        guard let link = links[entry], let previous = link.previous, let before = links[previous],
+            before.feed == link.feed, before.room == link.room
+        else { return nil }
+        return previous
     }
 }

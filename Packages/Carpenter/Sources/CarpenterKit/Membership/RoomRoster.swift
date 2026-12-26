@@ -278,10 +278,41 @@ public struct RoomRoster: Hashable, Sendable {
         .removal, .departure,
     ]
 
+    enum Change: Sendable {
+        case profile(RoomProfileBody)
+        case access(RoomAccess)
+        case request(MembershipAttestation)
+        case confirmation(JoinConfirmedBody)
+        case rescinded(Data)
+        case admission(AdmissionBody)
+        case removal(ParticipantID)
+        case departure
+
+        init?(_ payload: Payload) {
+            let change: Change? = switch payload.type {
+            case .roomProfile: (try? payload.decode(RoomProfileBody.self)).map(Change.profile)
+            case .roomAccess: (try? payload.decode(RoomAccessBody.self)).map { .access($0.access) }
+            case .joinRequest: (try? payload.decode(JoinRequestBody.self)).map { .request($0.attestation) }
+            case .joinConfirmed: (try? payload.decode(JoinConfirmedBody.self)).map(Change.confirmation)
+            case .invitationRescinded:
+                (try? payload.decode(InvitationRescindedBody.self)).map { .rescinded($0.invitation) }
+            case .admission: (try? payload.decode(AdmissionBody.self)).map(Change.admission)
+            case .removal: (try? payload.decode(RemovalBody.self)).map { .removal($0.removed) }
+            case .departure: .departure
+            default: nil
+            }
+            guard let change else { return nil }
+            self = change
+        }
+    }
+
     public mutating func apply(_ entry: RenderedEntry, body: Payload) {
-        switch body.type {
-        case .roomProfile:
-            guard let profile = try? body.decode(RoomProfileBody.self) else { return }
+        if let change = Change(body) { apply(change, in: entry, signatures: CheckedSignatures()) }
+    }
+
+    mutating func apply(_ change: Change, in entry: RenderedEntry, signatures: CheckedSignatures) {
+        switch change {
+        case .profile(let profile):
             if founder == nil, profile.founds(room, by: entry.author) {
                 founder = entry.author
                 establish(entry.author)
@@ -290,29 +321,24 @@ public struct RoomRoster: Hashable, Sendable {
             name = profile.name
             counted.insert(entry.id)
 
-        case .roomAccess:
-            guard let body = try? body.decode(RoomAccessBody.self) else { return }
-            set(access: body.access, by: entry.author)
+        case .access(let access):
+            set(access: access, by: entry.author)
 
-        case .joinRequest:
-            guard let request = try? body.decode(JoinRequestBody.self),
-                request.attestation.room == room,
-                request.attestation.inviter == entry.author,
+        case .request(let attestation):
+            guard attestation.room == room,
+                attestation.inviter == entry.author,
                 established.contains(entry.author),
-                request.attestation.isAuthentic
+                signatures.isAuthentic(attestation)
             else { return }
-            requests[request.attestation.joiner] = request.attestation
+            requests[attestation.joiner] = attestation
             counted.insert(entry.id)
 
-            if isAdmitted(request.attestation.joiner) {
-                establish(request.attestation.joiner)
-            }
+            if isAdmitted(attestation.joiner) { establish(attestation.joiner) }
 
-        case .joinConfirmed:
+        case .confirmation(let confirmation):
             guard established.contains(entry.author),
-                let confirmation = try? body.decode(JoinConfirmedBody.self),
                 let attestation = requests[confirmation.joiner],
-                (try? confirmation.verify(confirming: attestation)) != nil
+                signatures.confirms(confirmation, attestation)
             else { return }
             counted.insert(entry.id)
             let at = entry.wallTime
@@ -324,18 +350,15 @@ public struct RoomRoster: Hashable, Sendable {
 
             if isAdmitted(confirmation.joiner) { establish(confirmation.joiner) }
 
-        case .invitationRescinded:
-            guard let taken = try? body.decode(InvitationRescindedBody.self),
-                established.contains(entry.author),
-                let attestation = requests.values.first(where: { $0.signature == taken.invitation })
+        case .rescinded(let invitation):
+            guard established.contains(entry.author),
+                let attestation = requests.values.first(where: { $0.signature == invitation })
             else { return }
             guard !established.contains(attestation.joiner) else { return }
-            rescinded.insert(taken.invitation)
+            rescinded.insert(invitation)
 
-        case .admission:
-            guard established.contains(entry.author),
-                let decision = try? body.decode(AdmissionBody.self)
-            else { return }
+        case .admission(let decision):
+            guard established.contains(entry.author) else { return }
             let invitation = decision.invitation
             if decision.admitted {
                 admissionsByInvitation[invitation, default: []].insert(entry.author)
@@ -348,15 +371,11 @@ public struct RoomRoster: Hashable, Sendable {
             guard requests[decision.joiner] != nil else { return }
             if isAdmitted(decision.joiner) { establish(decision.joiner) }
 
-        case .removal:
-            guard let body = try? body.decode(RemovalBody.self) else { return }
-            apply(removalOf: body.removed, by: entry.author, at: entry.wallTime, entry: entry.id)
+        case .removal(let removed):
+            apply(removalOf: removed, by: entry.author, at: entry.wallTime, entry: entry.id)
 
         case .departure:
             apply(departureOf: entry.author, at: entry.wallTime, entry: entry.id)
-
-        default:
-            break
         }
     }
 
