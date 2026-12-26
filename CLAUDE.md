@@ -132,8 +132,8 @@ types, methods and functions as that allows. Here, that means:
 - **Read narrowly.** `grep -n` for the symbol, then read the twenty lines around it. Do not read a
   6,000-line file to change one function.
 - **Do not launch subagents** unless Griff asks in that message. He has said so more than once.
-- **Do not re-run the full suite after every edit.** Run the filtered suite while working, the whole
-  one before committing.
+- **Run only the tests a change can affect, filtered, once.** The full suite, the app suite, `check-all.sh` and
+  `scan.sh` run only when Griff says yes to that run. CI runs all of it on every push.
 - **Verify before reporting.** A claim you did not measure is a claim that will be wrong in front of
   him.
 - **On "pause", or any usage warning, stop every agent and background job**, check that nothing is
@@ -143,7 +143,7 @@ types, methods and functions as that allows. Here, that means:
 ## Commands
 
 ```bash
-cd Packages/Carpenter && swift test
+cd Packages/Carpenter && swift test --filter <suite>
 ```
 
 ```bash
@@ -159,7 +159,8 @@ xcodebuild test -workspace Carpenter.xcworkspace -scheme Carpenter -destination 
 ```
 
 `SKIP_SYMBOL_CHECK=1` skips the lint's slowest rule while iterating. CI runs all of it.
-`Scripts/test-package.sh` runs the package suite as six processes, in about two thirds of the time.
+With Griff's yes to a full run, `Scripts/test-package.sh` runs the package suite as six processes, in about two thirds
+of the time.
 
 The simulator is `outpost-alpha`, named by its UDID: on Xcode 27 `name=` means the newest iOS and the
 rig runs 27.2. `Scripts/check-all.sh` runs every check above and the Release leak check, and ends in a

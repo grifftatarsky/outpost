@@ -387,7 +387,7 @@ through a non-Safari default browser first is **not verified**; nothing a member
 
 Everything here is the same whatever format changes come before the first tester build, because it
 is what build 1 does when it meets build 2 or 3. Each step is one commit; tests are written first
-and fail first. The filtered suite while working, the whole suite before each commit. Cleanups are
+and fail first. Only the tests a change can affect, filtered. Cleanups are
 their own commits. All copy follows 4.2.
 
 How tests make newer items without app code only tests call: a test decodes a hand-written JSON
