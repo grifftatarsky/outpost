@@ -156,6 +156,9 @@ extension AppSession {
         }
 
         let ringingRooms = roomsWithUnsentMessages.intersection(Set(sending.compactMap(\.room)))
+        roomsWithUnsentMessages.subtract(ringingRooms)
+        var rang = false
+        defer { if !rang { roomsWithUnsentMessages.formUnion(ringingRooms) } }
         var rung: Set<ParticipantID> = []
         let ringing = (peersToRing(in: ringingRooms) + peersToRingForWall(carrying: sending) + announcingTo)
             .filter { rung.insert($0.them).inserted }
@@ -195,7 +198,7 @@ extension AppSession {
             grantsCarried[wrote.packet] = carried
         }
         if report.packetsWritten > 0, report.sendFailure == nil, report.skipped.isEmpty {
-            roomsWithUnsentMessages.subtract(ringingRooms)
+            rang = true
             unsentWallPosts.subtract(sending.filter { $0.room == nil }.map(\.hash))
             wallsWrittenOn.removeAll()
             if sayingWishes != nil { notifyWallsSent = wishes }

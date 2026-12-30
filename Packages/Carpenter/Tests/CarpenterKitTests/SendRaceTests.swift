@@ -95,6 +95,7 @@ struct SendRaceTests {
             _ = await MainActor.run { Task { try? await alice.send("ring for this", to: room) } }
             try? await Task.sleep(for: .milliseconds(30))
         }
+        try await alice.send("the round this is typed during", to: room)
         try await alice.sync(through: mailbox)
 
         var rung = 0
