@@ -11,6 +11,7 @@ extension AppSession {
         through mailbox: any Mailbox, media: (any MediaMailbox)? = nil, mode: SyncMode = .full,
         from people: Set<ParticipantID>? = nil
     ) async throws -> SyncReport {
+        await whenItMayWrite?()
         guard !storageIsSealed else {
             Diagnostics.sync.notice("round: this phone is locked and what it keeps is sealed; collecting nothing")
             return SyncReport()

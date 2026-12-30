@@ -54,6 +54,7 @@ extension AppSession {
     }
 
     private func take(_ record: SiblingRecord) async {
+        await whenItMayWrite?()
         if enrolment == nil {
             noteFounding(record)
             if case .approval(let target) = record.name.kind, target == pendingDevice?.id {
@@ -342,7 +343,7 @@ extension AppSession {
         }
     }
 
-    func sendOwnEntries() {
+    public func sendOwnEntries() {
         guard deviceSync != nil, enrolment != nil, !isHeldByICloud else { return }
         if publishing {
             publishAgain = true
@@ -376,6 +377,7 @@ extension AppSession {
 
         repeat {
             publishAgain = false
+            await whenItMayWrite?()
             guard let deviceSync, enrolment != nil else { return false }
             await publishAuthority(through: deviceSync)
             guard let enrolment else { return false }

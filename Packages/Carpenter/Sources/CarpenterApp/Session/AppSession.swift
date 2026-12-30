@@ -234,6 +234,7 @@ public final class AppSession {
 
     public internal(set) var metSomebodyNew = false
     public internal(set) var letSomebodyIn = false
+    @ObservationIgnored public var whenItMayWrite: (@MainActor () async -> Void)?
     @ObservationIgnored var confirmationsSent: [Data: Date] = [:]
     var attachmentRetryAfter: [AttachmentID: Date] = [:]
     var attachmentAcknowledgementsOwed: [AttachmentID: OwedPhotoReceipt] = [:]
@@ -411,6 +412,7 @@ public final class AppSession {
         _ writings: [Writing], to room: RoomID?, isWall: Bool = false, alsoFor extra: PairwiseSecret? = nil,
         sealedUnder chosen: (secret: EpochSecret, epoch: EpochNumber)? = nil
     ) async throws {
+        await whenItMayWrite?()
         let areAllPlumbing = writings.allSatisfy { PayloadType.plumbing.contains($0.payload.type) }
         guard let enrolment else { throw AppSessionError.noIdentity }
 
@@ -477,6 +479,11 @@ public final class AppSession {
             }
         }
         refresh()
+    }
+
+    public func finishesWriting() async {
+        await lastWriteToTheLog?.value
+        _ = await passingOn?.value
     }
 
     func oneWriteAtATime(_ work: @escaping @MainActor () async throws -> Void) async throws {

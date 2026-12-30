@@ -8,6 +8,7 @@ extension AppSession {
     public func makeOpenInvite(
         in room: RoomID, mode: OpenInvite.Mode, scheme: String, through mailbox: any Mailbox
     ) async throws -> (invite: OpenInvite, link: URL) {
+        await whenItMayWrite?()
         guard let enrolment else { throw AppSessionError.noIdentity }
         guard roster(of: room).members.contains(enrolment.identity.id) else { throw MembershipError.notAMember }
         guard let drops = mailbox as? any OpenDropMailbox else { throw OpenInviteError.unavailable }
@@ -71,6 +72,7 @@ extension AppSession {
     }
 
     public func rescindOpenInvite(_ id: UUID, through mailbox: any Mailbox) async throws {
+        await whenItMayWrite?()
         guard let drops = mailbox as? any OpenDropMailbox else { throw OpenInviteError.unavailable }
         let pairs = try currentPairs()
         if let made = made(id), !Self.closedStages.contains(made.stage) {
@@ -87,6 +89,8 @@ extension AppSession {
     public var openInviteOutcomes: [UUID: OpenInviteStatus] {
         Dictionary(persisted.openInvitesMade.map { ($0.invite.id, status(of: $0)) }, uniquingKeysWith: { $1 })
     }
+
+    public func openInviteClaimed(_ id: UUID) -> Date? { made(id)?.claimedAt }
 
     public func openInviteRoom(_ id: UUID) -> RoomID? { made(id)?.invite.room }
 
@@ -143,6 +147,7 @@ extension AppSession {
 
 extension AppSession {
     public func takeOpenInvite(from url: URL, scheme: String, through mailbox: any Mailbox) async throws -> OpenInvite {
+        await whenItMayWrite?()
         guard let enrolment else { throw AppSessionError.noIdentity }
         guard let link = InviteLink.readOpen(url, scheme: scheme) else { throw MembershipError.malformedInvite }
         let invite = try link.verified(at: clock.now)
@@ -305,6 +310,7 @@ extension AppSession {
 
 extension AppSession {
     public func confirmOpenInviteMatch(_ id: UUID, through mailbox: any Mailbox) async throws {
+        await whenItMayWrite?()
         if let made = made(id) {
             try await confirmAsInviter(made)
         } else if let taken = taken(id) {
@@ -315,6 +321,7 @@ extension AppSession {
     }
 
     public func refuseOpenInviteMatch(_ id: UUID) async throws {
+        await whenItMayWrite?()
         if let made = made(id), made.invite.mode == .compareFirst, made.stage == .comparing {
             changeMade(id) { $0.stage = .refused }
         } else if let taken = taken(id), taken.invite.mode == .compareFirst,

@@ -74,6 +74,30 @@ struct OnePenForTwoProcessesTests {
         _ = try await app.session.createRoom(named: "Kitchen")
     }
 
+    @Test("A write asks first, so it goes in after what the other process wrote")
+    func aWriteAsksFirst() async throws {
+        let app = process()
+        #expect(app.pen.take())
+        await reload(app)
+        try await app.session.createIdentity(displayName: "Griff")
+        let room = try await app.session.createRoom(named: "Kitchen")
+        app.pen.putDown()
+
+        let other = process()
+        #expect(other.pen.take())
+        await reload(other)
+        try await other.session.send("eggs", to: room)
+        other.pen.putDown()
+
+        app.session.whenItMayWrite = {
+            guard app.pen.take(), app.pen.isStale else { return }
+            await reload(app)
+        }
+        try await app.session.send("bread", to: room)
+        #expect(app.session.messages(in: room).map(\.body) == ["eggs", "bread"])
+        #expect(app.session.forks.isEmpty)
+    }
+
     @Test("Putting the pen down during a write lets go after the write")
     func aWriteUnderWayIsFinished() async throws {
         let (app, other) = (StoragePen(inDirectory: folder), StoragePen(inDirectory: folder))
