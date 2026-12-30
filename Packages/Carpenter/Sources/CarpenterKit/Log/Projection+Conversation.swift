@@ -21,6 +21,7 @@ extension Projection {
         let founder = foundings[room]?.author
         var named = false
         var offers: [Data: MembershipAttestation] = [:]
+        var letIn: Set<Data> = []
 
         for entry in entries(in: room) {
             guard draws(entry, notIn: out) else { continue }
@@ -52,9 +53,17 @@ extension Projection {
 
             case .joinConfirmed:
                 guard roster.counted.contains(entry.id),
-                    let body = try? opening(entry)?.decode(JoinConfirmedBody.self)
+                    let body = try? opening(entry)?.decode(JoinConfirmedBody.self),
+                    !letIn.contains(body.invitation)
                 else { continue }
                 kind = .confirmed(member(body.joiner))
+
+            case .joinConsented:
+                guard roster.counted.contains(entry.id),
+                    let body = try? opening(entry)?.decode(JoinConsentedBody.self),
+                    letIn.insert(body.invitation).inserted
+                else { continue }
+                kind = .confirmed(member(body.consent.joiner))
 
             case .soloCheck:
                 guard let body = try? opening(entry)?.decode(SoloCheckBody.self) else { continue }

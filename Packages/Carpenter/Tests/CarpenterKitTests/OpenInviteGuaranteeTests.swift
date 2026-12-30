@@ -78,18 +78,19 @@ struct OpenInviteGuaranteeTests {
 
         try await scene.take(made.link, by: bea)
         try await scene.inviter.sync(through: scene.mailbox)
-        try await scene.take(made.link, by: cal)
-        let calClaim = try #require(cal.taken(made.invite.id)).claim
+        await #expect(throws: OpenInviteError.gone) { try await scene.take(made.link, by: cal) }
+        let late = try scene.claimNote(
+            for: made.invite, secret: try scene.secret(of: made.link), by: try #require(cal.enrolment?.identity))
+        try await scene.write(late, into: made.invite, as: try await scene.account(of: cal))
         try await scene.inviter.sync(through: scene.mailbox)
 
         let names = Set(await scene.notes(of: made.invite.id).keys)
-        #expect(!names.contains(calClaim.noteName), "the late claim was left in the drop")
-        #expect(!names.contains(OpenAnswer.noteName(for: calClaim.hash)), "the late claim was answered")
+        #expect(!names.contains(late.name), "the late claim was left in the drop")
+        #expect(names.count(where: { $0.hasPrefix(OpenDropWire.answer + "-") }) == 1, "the late claim was answered")
 
         try await scene.rounds(8, [scene.inviter, bea, cal])
         #expect(scene.isIn(bea))
         #expect(!scene.isIn(cal))
-        #expect(cal.takenOpenInviteStatus(made.invite.id) == .gone)
     }
 
     @Test("The inviter's other device answers no claim")
@@ -203,7 +204,7 @@ struct OpenInviteGuaranteeTests {
         let scene = try await OpenLinkScene.make()
         let bea = try await scene.person("Bea")
         let made = try await scene.link(.firstToOpen)
-        try await scene.take(made.link, by: bea)
+        try await scene.takeAsAnOlderVersion(made.link, by: bea)
         try await scene.inviter.sync(through: scene.mailbox)
 
         await scene.mailbox.loseNextOpenDropWriteAnswer()
@@ -232,7 +233,7 @@ struct OpenInviteGuaranteeTests {
         #expect(scene.isIn(bea))
         #expect(bea.rooms.contains { $0.id == scene.room }, "let in, but the room never reached them")
         #expect(!(await scene.dropExists(first.invite.id)))
-        #expect(!(await scene.dropExists(second.invite.id)))
+        #expect(scene.inviter.openInviteStatus(second.invite.id) == .waiting, "a link nobody needed was used up")
     }
 
     @Test("Links from two people, opened in any order, each offer a space of their own and both let them in")
@@ -264,7 +265,7 @@ struct OpenInviteGuaranteeTests {
         let bea = try await scene.person("Bea")
         let made = try await scene.link(.firstToOpen)
         #expect(!scene.inviter.anOpenLinkIsUnderWay, "nobody has opened it")
-        try await scene.take(made.link, by: bea)
+        try await scene.takeAsAnOlderVersion(made.link, by: bea)
         #expect(!bea.anOpenLinkIsUnderWay, "it is the other phone's turn")
         #expect(bea.awaitsAnOpenLink)
 
@@ -299,12 +300,11 @@ struct OpenInviteGuaranteeTests {
 
         try await scene.take(made.link, by: stranger)
         try await scene.inviter.sync(through: scene.mailbox)
-        try await scene.take(made.link, by: meant)
+        await #expect(throws: OpenInviteError.gone) { try await scene.take(made.link, by: meant) }
         try await scene.rounds(8, [scene.inviter, stranger, meant])
 
         #expect(scene.isIn(stranger))
         #expect(!scene.isIn(meant))
-        #expect(meant.takenOpenInviteStatus(made.invite.id) == .gone)
     }
 
     // MARK: 4, a secure link needs both matches
@@ -411,7 +411,7 @@ struct OpenInviteGuaranteeTests {
 
         try await scene.take(made.link, by: interceptor)
         try await scene.inviter.sync(through: scene.mailbox)
-        try await scene.take(made.link, by: meant)
+        await #expect(throws: OpenInviteError.gone) { try await scene.take(made.link, by: meant) }
         try await scene.rounds(4, [scene.inviter, interceptor, meant])
 
         guard case .comparing(let phrase, let with)? = scene.inviter.openInviteStatus(made.invite.id) else {
@@ -420,7 +420,7 @@ struct OpenInviteGuaranteeTests {
         }
         #expect(with == interceptor.me, "the inviter's compare is not with the person who claimed first")
         #expect(interceptor.takenOpenInviteStatus(made.invite.id) == .comparing(phrase: phrase))
-        #expect(meant.takenOpenInviteStatus(made.invite.id) == .gone, "the person the link was meant for was shown a phrase")
+        #expect(meant.takenOpenInviteStatus(made.invite.id) == nil, "the person the link was meant for was shown a phrase")
     }
 
     @Test("A reply carrying a nonce that does not open the commitment is ignored")
@@ -461,12 +461,12 @@ struct OpenInviteGuaranteeTests {
         #expect(bea.taken(made.invite.id) == nil)
     }
 
-    @Test("An opener already answered is stopped when the rescind comes before their confirmation")
+    @Test("An opener on an older version, already answered, is stopped when the rescind comes before their confirmation")
     func anAnsweredOpenerIsStoppedIfTheRescindComesBeforeTheirConfirmation() async throws {
         let scene = try await OpenLinkScene.make()
         let bea = try await scene.person("Bea")
         let made = try await scene.link(.firstToOpen)
-        try await scene.take(made.link, by: bea)
+        try await scene.takeAsAnOlderVersion(made.link, by: bea)
         try await scene.inviter.sync(through: scene.mailbox)
         try await bea.sync(through: scene.mailbox)
         #expect(bea.takenOpenInviteStatus(made.invite.id) == .joining, "precondition: the opener took the invite")
@@ -496,7 +496,7 @@ struct OpenInviteGuaranteeTests {
         let scene = try await OpenLinkScene.make()
         let bea = try await scene.person("Bea")
         let made = try await scene.link(.firstToOpen)
-        try await scene.take(made.link, by: bea)
+        try await scene.takeAsAnOlderVersion(made.link, by: bea)
         try await scene.inviter.sync(through: scene.mailbox)
         try await bea.sync(through: scene.mailbox)
         #expect(bea.takenOpenInviteStatus(made.invite.id) == .joining, "precondition: the opener took the invite")
@@ -518,7 +518,7 @@ struct OpenInviteGuaranteeTests {
         let scene = try await OpenLinkScene.make()
         let bea = try await scene.person("Bea")
         let made = try await scene.link(.firstToOpen)
-        try await scene.take(made.link, by: bea)
+        try await scene.takeAsAnOlderVersion(made.link, by: bea)
         let hooked = HookedMailbox(inner: scene.mailbox)
         let inviter = scene.inviter
         let rescind: @Sendable () async -> Void = {
@@ -543,7 +543,7 @@ struct OpenInviteGuaranteeTests {
         let scene = try await OpenLinkScene.make()
         let bea = try await scene.person("Bea")
         let made = try await scene.link(.firstToOpen)
-        try await scene.take(made.link, by: bea)
+        try await scene.takeAsAnOlderVersion(made.link, by: bea)
         try await scene.inviter.sync(through: scene.mailbox)
 
         await scene.mailbox.refuseOpenDropWrites(code: 15)
@@ -590,9 +590,7 @@ struct OpenInviteGuaranteeTests {
 
         #expect(scene.inviter.openInviteStatus(made.invite.id) == .rescinded)
         #expect(bea.takenOpenInviteStatus(made.invite.id) == .gone)
-        if afterTheAnswer {
-            #expect(scene.inviter.roster(of: scene.room).wasRescinded(bea.me), "the issued invitation was left open")
-        }
+        #expect(scene.inviter.roster(of: scene.room).invited.isEmpty, "the issued invitation was left open")
         try await scene.rounds(6, [scene.inviter, bea])
         #expect(!scene.isIn(bea))
     }
@@ -609,7 +607,7 @@ struct OpenInviteGuaranteeTests {
 
         let made = try await scene.link(.firstToOpen)
         scene.clock.advance(by: 23 * 60 * 60)
-        try await scene.take(made.link, by: bea)
+        try await scene.takeAsAnOlderVersion(made.link, by: bea)
         try await scene.inviter.sync(through: scene.mailbox)
         try await bea.sync(through: scene.mailbox)
         let issued = try #require(scene.inviter.made(made.invite.id)?.issued)
@@ -698,7 +696,7 @@ struct OpenInviteGuaranteeTests {
         #expect(scene.inviter.roster(of: codeRoom).members.contains(byCode.me))
         #expect(scene.inviter.roster(of: linkRoom).members.contains(byLink.me))
 
-        #expect(Set(scene.payloadTypes(in: linkRoom)) == Set(scene.payloadTypes(in: codeRoom)))
+        #expect(Set(scene.payloadTypes(in: linkRoom)).subtracting([.joinConsented]) == Set(scene.payloadTypes(in: codeRoom)))
         #expect(scene.payloadTypes(in: linkRoom).count(where: { $0 == .joinRequest }) == 1)
         #expect(scene.payloadTypes(in: linkRoom).count(where: { $0 == .joinConfirmed }) == 1)
     }

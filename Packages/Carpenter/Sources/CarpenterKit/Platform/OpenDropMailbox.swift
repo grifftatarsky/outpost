@@ -44,6 +44,8 @@ public struct OpenDropSummary: Hashable, Sendable {
 public enum OpenDropRules {
     public static let noteByteCeiling = 4_096
 
+    public static let claimByteCeiling = 16_384
+
     public static let lifetime: TimeInterval = 24 * 60 * 60
 
     public static let expiryGrace: TimeInterval = 10 * 60
@@ -58,11 +60,14 @@ public enum OpenDropRules {
         note.storedBytes
     }
 
+    public static func ceiling(for kind: String) -> Int {
+        kind == OpenDropWire.claim ? claimByteCeiling : noteByteCeiling
+    }
+
     public static func refuseOverweight(_ note: OpenDropNote) throws {
         let weight = weigh(note)
-        guard weight <= noteByteCeiling else {
-            throw OpenInviteError.tooLarge(bytes: weight, ceiling: noteByteCeiling)
-        }
+        let ceiling = ceiling(for: note.kind)
+        guard weight <= ceiling else { throw OpenInviteError.tooLarge(bytes: weight, ceiling: ceiling) }
     }
 }
 

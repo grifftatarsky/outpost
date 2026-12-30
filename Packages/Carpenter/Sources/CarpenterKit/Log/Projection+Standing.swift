@@ -373,6 +373,9 @@ extension Projection {
                 guard let body = try? payload.decode(JoinConfirmedBody.self) else { continue }
                 relayed[body.invitation, default: [:]][entry.author, default: []].append(entry.id)
                 answers.append((body.invitation, entry))
+            case .joinConsented:
+                guard let body = try? payload.decode(JoinConsentedBody.self) else { continue }
+                relayed[body.invitation, default: [:]][entry.author, default: []].append(entry.id)
             case .admission:
                 guard let invitation = (try? payload.decode(AdmissionBody.self))?.invitation else { continue }
                 answers.append((invitation, entry))

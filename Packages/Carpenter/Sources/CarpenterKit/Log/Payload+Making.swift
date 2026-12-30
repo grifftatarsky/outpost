@@ -40,6 +40,15 @@ extension Payload {
     }
     // COPY END b9f4b886
 
+    // COPY BEGIN 9928765a [NEEDS HUMAN REVIEW]
+    public static func joinConsented(_ body: JoinConsentedBody) throws -> Payload {
+        Payload(
+            type: .joinConsented, body: try encode(body),
+            fallbackText: String(
+                localized: "Somebody joined with an invitation.", bundle: .module))
+    }
+    // COPY END 9928765a
+
     // COPY BEGIN fc1685d8 [NEEDS HUMAN REVIEW]
     public static func invitationRescinded(of attestation: MembershipAttestation) throws -> Payload {
         Payload(

@@ -4,6 +4,7 @@ public final class CheckedSignatures: Sendable {
     private enum Question: Hashable {
         case isAuthentic(MembershipAttestation)
         case confirms(JoinConfirmedBody, MembershipAttestation)
+        case consents(JoinConsentedBody, MembershipAttestation)
     }
 
     private let answers = Mutex<[Question: Bool]>([:])
@@ -16,6 +17,10 @@ public final class CheckedSignatures: Sendable {
 
     func confirms(_ confirmation: JoinConfirmedBody, _ attestation: MembershipAttestation) -> Bool {
         answer(.confirms(confirmation, attestation)) { (try? confirmation.verify(confirming: attestation)) != nil }
+    }
+
+    func consents(_ consented: JoinConsentedBody, _ attestation: MembershipAttestation) -> Bool {
+        answer(.consents(consented, attestation)) { (try? consented.verify(consentingTo: attestation)) != nil }
     }
 
     public func forget() {

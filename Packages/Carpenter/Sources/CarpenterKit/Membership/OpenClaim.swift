@@ -5,19 +5,25 @@ public struct OpenClaim: Hashable, Sendable, Codable {
     public let invite: UUID
     public let code: JoinerCode
     public let proof: Data
+    public let ahead: OpenClaimAhead?
 
-    public init(invite: UUID, code: JoinerCode, proof: Data) {
+    public init(invite: UUID, code: JoinerCode, proof: Data, ahead: OpenClaimAhead? = nil) {
         self.invite = invite
         self.code = code
         self.proof = proof
+        self.ahead = ahead
     }
 
-    public static func make(for invite: OpenInvite, secret: Data, code: JoinerCode) throws -> OpenClaim {
+    public var withoutConsent: OpenClaim { OpenClaim(invite: invite, code: code, proof: proof) }
+
+    public static func make(
+        for invite: OpenInvite, secret: Data, code: JoinerCode, ahead: OpenClaimAhead? = nil
+    ) throws -> OpenClaim {
         guard let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: secret),
             key.publicKey.rawRepresentation == invite.claimKey
         else { throw OpenInviteError.badSignature }
         let proof = try key.signature(for: proofPayload(invite: invite.id, code: code))
-        return OpenClaim(invite: invite.id, code: code, proof: proof)
+        return OpenClaim(invite: invite.id, code: code, proof: proof, ahead: ahead)
     }
 
     static func proofPayload(invite: UUID, code: JoinerCode) -> Data {
@@ -50,13 +56,33 @@ public struct OpenClaim: Hashable, Sendable, Codable {
     }
 }
 
+public struct OpenClaimAhead: Hashable, Sendable, Codable {
+    public let consent: JoinConsent
+    public let devices: [DeviceCertificate]
+
+    public init(consent: JoinConsent, devices: [DeviceCertificate]) {
+        self.consent = consent
+        self.devices = devices
+    }
+
+    public func fits(_ invite: OpenInvite, for code: JoinerCode) -> Bool {
+        invite.mode == .firstToOpen && consent.room == invite.room && consent.inviter == invite.inviter
+            && consent.commitment == code.commitment
+            && (1...DeviceRegistry.mostDevices).contains(devices.count)
+            && devices.allSatisfy { $0.participant == code.participantID }
+            && (try? consent.verify(by: code.keys)) != nil
+    }
+}
+
 public struct OpenAnswer: Hashable, Sendable, Codable {
     public let claim: Data
     public let invite: Invite
+    public let letIn: Bool?
 
-    public init(claim: Data, invite: Invite) {
+    public init(claim: Data, invite: Invite, letIn: Bool? = nil) {
         self.claim = claim
         self.invite = invite
+        self.letIn = letIn
     }
 
     public var noteName: String { Self.noteName(for: claim) }

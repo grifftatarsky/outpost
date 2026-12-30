@@ -7,7 +7,9 @@ import os
 
 extension CloudKitMailbox {
     @discardableResult
-    public func subscribeForInbox(_ wanted: [PushChannel] = [.inbox, .ring]) async -> [CKSubscription.ID] {
+    public func subscribeForInbox(
+        _ wanted: [PushChannel] = [.inbox, .ring], tellingOfOpeners words: String? = nil
+    ) async -> [CKSubscription.ID] {
         do {
             try await seedRecordTypes()
         } catch {
@@ -28,23 +30,24 @@ extension CloudKitMailbox {
                     \(String(describing: error), privacy: .public)
                     """)
             }
-            let keep = Set(wanted.map(\.subscriptionID))
+            let shared = wanted.filter(\.isOnContactsSpaces)
+            let keep = Set(shared.map(\.subscriptionID))
             let stale = standing.map(\.subscriptionID).filter { !keep.contains($0) }
             let answered = try await container.sharedCloudDatabase.modifySubscriptions(
-                saving: wanted.map { $0.subscription() }, deleting: stale)
-            let saved = wanted.map(\.subscriptionID).filter { id in
+                saving: shared.map { $0.subscription() }, deleting: stale)
+            let saved = shared.map(\.subscriptionID).filter { id in
                 guard case .failure(let error)? = answered.saveResults[id] else { return true }
                 Diagnostics.sync.error(
                     "push: \(id, privacy: .public) was refused: \(String(describing: error), privacy: .public)")
                 return false
             }
-            let hearsOpeners = wanted.contains(.openDrop) ? await listenForOpenersOfOwnLinks() : true
+            let hears = await listenForOpenersOfOwnLinks(wanted, saying: words)
             Diagnostics.sync.notice(
                 """
                 push: watching contacts' spaces — silently for packets, visibly for rings only; \
                 swept \(stale.count, privacy: .public) stale
                 """)
-            return hearsOpeners ? saved : saved.filter { $0 != PushChannel.openDrop.subscriptionID }
+            return saved.filter { $0 != PushChannel.openDrop.subscriptionID || hears != nil } + (hears == .openers ? [PushChannel.openers.subscriptionID] : [])
         } catch {
             Diagnostics.sync.error(
                 "push: could not subscribe: \(String(describing: error), privacy: .public)")
@@ -52,16 +55,19 @@ extension CloudKitMailbox {
         }
     }
 
-    private func listenForOpenersOfOwnLinks() async -> Bool {
+    private func listenForOpenersOfOwnLinks(_ wanted: [PushChannel], saying words: String?) async -> PushChannel? {
+        guard let listening = wanted.contains(.openers) ? PushChannel.openers : wanted.first(where: { $0 == .openDrop })
+        else { return .openDrop }
+        let other = listening == .openers ? PushChannel.openDrop : .openers
         do {
             let answered = try await container.privateCloudDatabase.modifySubscriptions(
-                saving: [PushChannel.openDrop.subscription()], deleting: [])
+                saving: [listening.subscription(saying: words)], deleting: [other.subscriptionID])
             for (_, outcome) in answered.saveResults { _ = try outcome.get() }
-            return true
+            return listening
         } catch {
             Diagnostics.sync.error(
                 "push: could not listen for openers of this person's links: \(String(describing: error), privacy: .public)")
-            return false
+            return nil
         }
     }
 

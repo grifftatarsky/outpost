@@ -39,7 +39,7 @@ public enum OpenDropContract {
             case .d1: "a drop made is listed by ownOpenDrops with a store time, and only by its owner's account"
             case .d2: "a participant holding the link reads the drop and writes a note; the owner reads it with the same bytes"
             case .d3: "the owner's note is read by the participant with the same bytes"
-            case .d4: "a note over 4,096 bytes is refused before anything is stored, from either side; one at 4,096 goes"
+            case .d4: "a claim over 16,384 bytes is refused before anything is stored, from either side; one at 16,384 goes"
             case .d5: "once the owner deletes the drop, the participant's read and write throw gone, and it is not listed"
             case .d6: "the owner removing named notes removes only those"
             case .d7: "a participant writing over its own note replaces it, keeping its name"
@@ -475,7 +475,7 @@ actor DropSide {
     // MARK: Either side
 
     private func holdTheCeiling(writing write: @escaping @Sendable (OpenDropNote) async throws -> Void) async throws {
-        let ceiling = OpenDropRules.noteByteCeiling
+        let ceiling = OpenDropRules.ceiling(for: OpenDropWire.claim)
         let over = note(OpenDropWire.claim, weighing: ceiling + 1)
         let refused = await refusal(of: { try await write(over) })
         guard case .tooLarge(let bytes, let limit)? = refused as? OpenInviteError, bytes == ceiling + 1, limit == ceiling

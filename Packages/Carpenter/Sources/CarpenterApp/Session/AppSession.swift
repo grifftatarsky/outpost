@@ -35,6 +35,12 @@ public struct SessionStorage: Sendable {
             protection: protection, vault: vault, locations: locations, settings: settings)
     }
 
+    public func written(with pen: StoragePen) -> SessionStorage {
+        SessionStorage(
+            keychain: keychain, log: PennedLogStore(log, pen: pen), documents: PennedDocumentStore(documents, pen: pen),
+            media: media, protection: protection, vault: vault, locations: locations, settings: settings)
+    }
+
     public var readOnly: SessionStorage {
         SessionStorage(
             keychain: ReadOnlyKeychainStore(keychain), log: ReadOnlyLogStore(log),
@@ -147,7 +153,7 @@ public final class AppSession {
     @ObservationIgnored var repairsAnswered: Set<RepairID> = []
     @ObservationIgnored var cachedLinksHeard: [ParticipantID: [PairLink]]?
     @ObservationIgnored var pairingUp: Task<Void, Never>?
-    @ObservationIgnored var settlingOpenInvites: Task<Void, Never>?
+    @ObservationIgnored var settlingOpenInvites: [OpenInviteSide: Task<Void, Never>] = [:]
     @ObservationIgnored public var openLinkTrouble: ((String) -> Void)?
     @ObservationIgnored var addressBook = AddressBook()
     @ObservationIgnored var addressBookLoaded = false
@@ -228,6 +234,7 @@ public final class AppSession {
 
     public internal(set) var metSomebodyNew = false
     public internal(set) var letSomebodyIn = false
+    @ObservationIgnored var confirmationsSent: [Data: Date] = [:]
     var attachmentRetryAfter: [AttachmentID: Date] = [:]
     var attachmentAcknowledgementsOwed: [AttachmentID: OwedPhotoReceipt] = [:]
     var uploading: Set<AttachmentID> = []

@@ -107,7 +107,7 @@ struct OpenInviteLimitTests {
                         Issue.record("a note in the drop is not a kind and a sealed blob")
                         continue
                     }
-                    #expect(kind.utf8.count + sealed.count <= OpenDropRules.noteByteCeiling)
+                    #expect(kind.utf8.count + sealed.count <= OpenDropRules.ceiling(for: kind))
                 }
             }
             try await matchIfBothCompare(made.invite.id, scene.inviter, bea, through: scene.mailbox)
@@ -115,30 +115,27 @@ struct OpenInviteLimitTests {
         #expect(scene.isIn(bea))
     }
 
-    @Test("Openers who lost the race do not write their claims again, and the winner still joins")
+    @Test("Openers who lost the race do not write their claims again, and are told the link is gone")
     func losersDoNotWriteTheirClaimsAgain() async throws {
         let scene = try await OpenLinkScene.make()
         let bea = try await scene.person("Bea")
-        let made = try await scene.link(.firstToOpen)
+        let made = try await scene.link(.compareFirst)
         try await scene.take(made.link, by: bea)
-        try await scene.inviter.sync(through: scene.mailbox)
-
         var losers: [AppSession] = []
-        for batch in [10, 9] {
-            for _ in 0..<batch {
-                let loser = try await scene.person("Loser \(losers.count)")
-                try await scene.take(made.link, by: loser)
-                losers.append(loser)
-            }
-            try await scene.rounds(2, losers)
-            try await scene.inviter.sync(through: scene.mailbox)
-            #expect(scene.inviter.openInviteStatus(made.invite.id) == .answered(bea.me), "the losers tripped the link")
+        for index in 0..<10 {
+            let loser = try await scene.person("Loser \(index)")
+            try await scene.take(made.link, by: loser)
+            losers.append(loser)
         }
-        try await scene.rounds(8, [bea, scene.inviter] + losers)
-
-        #expect(scene.isIn(bea))
-        for loser in losers {
-            #expect(!scene.isIn(loser))
+        try await scene.inviter.sync(through: scene.mailbox)
+        let everybody = [bea] + losers
+        let first = try #require(scene.inviter.made(made.invite.id)?.code?.participantID)
+        for _ in 0..<2 {
+            try await scene.rounds(1, everybody.filter { $0.me != first })
+            try await scene.inviter.sync(through: scene.mailbox)
+            #expect(await scene.notes(of: made.invite.id).count == 2, "somebody who lost wrote again")
+        }
+        for loser in everybody where loser.me != first {
             #expect(loser.takenOpenInviteStatus(made.invite.id) == .gone)
         }
     }
@@ -197,7 +194,10 @@ struct OpenInviteLimitTests {
         try await scene.take(made.link, by: bea)
         try await scene.inviter.sync(through: scene.mailbox)
 
-        try await scene.take(made.link, by: cal)
+        try await scene.write(
+            try scene.claimNote(
+                for: made.invite, secret: try scene.secret(of: made.link), by: try #require(cal.enrolment?.identity)),
+            into: made.invite, as: try await scene.account(of: cal))
         try await scene.mailbox.writeAnything(
             named: "junk", kind: OpenDropWire.reply, sealed: Data(repeating: 3, count: 100), into: made.invite.drop,
             as: try await scene.account(of: cal))
@@ -337,7 +337,7 @@ struct OpenInviteLimitTests {
         let scene = try await OpenLinkScene.make()
         let bea = try await scene.person("Bea")
         let made = try await scene.link(.firstToOpen)
-        try await scene.take(made.link, by: bea)
+        try await scene.takeAsAnOlderVersion(made.link, by: bea)
         try await scene.inviter.sync(through: scene.mailbox)
         #expect(scene.payloadTypes().contains(.joinRequest), "precondition: the answer appended its request")
 

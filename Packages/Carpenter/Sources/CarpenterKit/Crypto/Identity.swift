@@ -273,6 +273,7 @@ enum Domain {
     static let comparisonCode = "carpenter.comparison-code.v1"
 
     static let joinConfirmed = "carpenter.join-confirmed.v1"
+    static let joinConsent = "carpenter.join-consent.v1"
     static let joinCommitment = "carpenter.join-commitment.v1"
     static let joinerCode = "carpenter.joiner-code.v1"
 

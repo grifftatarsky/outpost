@@ -56,6 +56,21 @@ public struct JoinConfirmedBody: Hashable, Sendable, Codable {
     }
 }
 
+public struct JoinConsentedBody: Hashable, Sendable, Codable {
+    public let invitation: Data
+    public let consent: JoinConsent
+
+    public init(invitation: Data, consent: JoinConsent) {
+        self.invitation = invitation
+        self.consent = consent
+    }
+
+    public func verify(consentingTo attestation: MembershipAttestation) throws {
+        guard invitation == attestation.signature else { throw MembershipError.wrongRoom }
+        try consent.verify(consentingTo: attestation)
+    }
+}
+
 public struct InvitationRescindedBody: Hashable, Sendable, Codable {
     public let invitation: Data
 

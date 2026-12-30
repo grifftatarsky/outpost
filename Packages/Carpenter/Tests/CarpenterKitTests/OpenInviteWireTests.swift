@@ -214,6 +214,33 @@ struct OpenInviteWireTests {
         #expect(try JSONDecoder().decode(OpenReply.self, from: try JSONEncoder().encode(secure)) == secure)
     }
 
+    @Test("The signed bytes of a consent are these")
+    func theSignedBytesOfAConsentAreThese() throws {
+        let (inviter, joiner) = (Identity.generate(), Identity.generate())
+        let (room, commitment) = (RoomID(), Data(repeating: 9, count: 32))
+        let until = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(
+            JoinConsent.signedBytes(room: room, inviter: inviter.id, joiner: joiner.id, commitment: commitment, until: until)
+                == Self.framed(
+                    "carpenter.join-consent.v1",
+                    [room.canonicalBytes, inviter.id.rawValue, joiner.id.rawValue, commitment, CanonicalBytes.timestamp(until)]))
+    }
+
+    @Test("A claim with no consent has no key for one, and a consent changes neither its proof nor its name")
+    func aConsentIsOutsideTheProof() throws {
+        let person = Identity.generate()
+        let commitment = JoinCommitment.of(JoinCommitment.nonce())
+        let plain = OpenClaim(
+            invite: UUID(), code: JoinerCode(keys: person.publicKeys, commitment: commitment), proof: Data(repeating: 1, count: 64))
+        let consent = try JoinConsent.signed(
+            joining: RoomID(), invitedBy: person.id, committingTo: commitment, until: .now, by: person)
+        let ahead = OpenClaim(
+            invite: plain.invite, code: plain.code, proof: plain.proof, ahead: OpenClaimAhead(consent: consent, devices: []))
+        #expect(!String(decoding: try JSONEncoder().encode(plain), as: UTF8.self).contains("ahead"))
+        #expect(ahead.proofPayload == plain.proofPayload)
+        #expect(ahead.hash == plain.hash)
+    }
+
     @Test("Every name that reaches a device is the one chosen for it")
     func theNamesThatReachDevicesAreThese() throws {
         #expect(Domain.openInvite == "carpenter.open-invite.v1")
@@ -227,6 +254,9 @@ struct OpenInviteWireTests {
                 == ["Open-", "OpenDrop", "kind", "sealed"])
         #expect([OpenDropWire.claim, OpenDropWire.answer, OpenDropWire.reply] == ["claim", "answer", "reply"])
         #expect(OpenDropRules.noteByteCeiling == 4_096)
+        #expect(OpenDropRules.claimByteCeiling == 16_384)
+        #expect(Domain.joinConsent == "carpenter.join-consent.v1")
+        #expect(PayloadType.joinConsented.rawValue == 27)
         #expect(OpenDropRules.lifetime == 86_400)
         #expect(OpenDropRules.expiryGrace == 600)
         #expect(OpenDropRules.tripNotes == 20)

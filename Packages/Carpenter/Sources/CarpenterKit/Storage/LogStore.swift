@@ -37,6 +37,7 @@ public enum StorageError: Error, Hashable, Sendable {
     case unreadable
     case notADirectory
     case recordTooLarge
+    case heldElsewhere
 }
 
 public actor FileLogStore: LogStore {

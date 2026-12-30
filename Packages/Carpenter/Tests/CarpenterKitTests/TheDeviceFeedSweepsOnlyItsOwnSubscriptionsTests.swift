@@ -32,7 +32,7 @@ struct TheDeviceFeedSweepsOnlyItsOwnSubscriptionsTests {
     }
 
     @Test("The device feed's own subscription, and the one that hears a link being opened, are never swept", arguments: [
-        PushChannel.deviceFeed, .openDrop,
+        PushChannel.deviceFeed, .openDrop, .openers,
     ])
     func ownStays(_ channel: PushChannel) {
         #expect(CloudKitEntrySync.subscriptionsToSweep(from: [channel.subscriptionID]).isEmpty)

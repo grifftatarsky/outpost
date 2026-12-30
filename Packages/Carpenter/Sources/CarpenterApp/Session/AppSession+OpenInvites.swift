@@ -84,6 +84,20 @@ extension AppSession {
         try await deleteDrop(id, drops, pairs)
     }
 
+    public var openInviteOutcomes: [UUID: OpenInviteStatus] {
+        Dictionary(persisted.openInvitesMade.map { ($0.invite.id, status(of: $0)) }, uniquingKeysWith: { $1 })
+    }
+
+    public func openInviteRoom(_ id: UUID) -> RoomID? { made(id)?.invite.room }
+
+    public var peopleBesideLiveOpenInvites: Set<ParticipantID> {
+        let rooms = Set(
+            persisted.openInvitesMade.filter { [.waiting, .spent, .answered].contains($0.stage) && clock.now < $0.invite.expiresAt }
+                .map(\.invite.room))
+        let people = rooms.reduce(into: Set<ParticipantID>()) { $0.formUnion(roster(of: $1).members) }
+        return people.filter { $0 != enrolment?.identity.id }
+    }
+
     func requestJoin(_ attestation: MembershipAttestation) async throws {
         try await append(try Payload.joinRequest(attestation), to: attestation.room)
     }
@@ -145,7 +159,8 @@ extension AppSession {
         guard persisted.codeLink != nil else { throw OpenInviteError.notReady }
         let pairs = try currentPairs()
         do {
-            _ = try await drops.readTheirOpenDrop(invite.drop, in: pairs)
+            let notes = try await drops.readTheirOpenDrop(invite.drop, in: pairs)
+            guard !Self.holdsAnAnswer(notes) else { throw OpenInviteError.gone }
         } catch let refused as OpenInviteError {
             throw refused
         } catch {
@@ -156,7 +171,9 @@ extension AppSession {
         let space = spaceOffered(to: invite.inviter) ?? (codeSpaceIsOfferedInALink ? nil : persisted.codeLink)
         guard let space else { throw OpenInviteError.notReady }
 
-        let claim = try OpenClaim.make(for: invite, secret: link.secret, code: try JoinerCode.decoded(from: identityCode(offering: space)))
+        let code = try JoinerCode.decoded(from: identityCode(offering: space))
+        let claim = try OpenClaim.make(
+            for: invite, secret: link.secret, code: code, ahead: consentAhead(of: invite, offering: code))
         let note = try Self.claimNote(claim, for: invite)
         persisted.openInvitesTaken.append(OpenInviteTaken(invite: invite, claim: claim))
         do {
@@ -167,6 +184,8 @@ extension AppSession {
         }
         do {
             try await drops.writeTheirOpenDrop(note, to: invite.drop, in: pairs)
+            changeTaken(invite.id) { $0.claimLanded = true }
+            _ = await keep("an open link's claim that landed")
         } catch let refused as OpenInviteError {
             persisted.openInvitesTaken.removeAll { $0.invite.id == invite.id }
             await persistOrReport("an open link given up") { try await saveState() }
@@ -176,6 +195,18 @@ extension AppSession {
             reportOpenLink("the claim was not written; the next round writes it", error)
         }
         return invite
+    }
+
+    private func consentAhead(of invite: OpenInvite, offering code: JoinerCode) -> OpenClaimAhead? {
+        guard invite.mode == .firstToOpen, let enrolment,
+            let devices = replica.registry(for: enrolment.identity.id)?.chain(vouchingFor: enrolment.device.id),
+            let consent = try? JoinConsent.signed(
+                joining: invite.room, invitedBy: invite.inviter, committingTo: code.commitment,
+                until: invite.expiresAt, by: enrolment.identity)
+        else { return nil }
+        let ahead = OpenClaimAhead(consent: consent, devices: devices)
+        let weight = (try? Self.noteEncoder.encode(ahead))?.count ?? .max
+        return weight <= OpenDropRules.claimByteCeiling - OpenDropRules.noteByteCeiling ? ahead : nil
     }
 
     public func takenOpenInviteStatus(_ id: UUID) -> TakenOpenInviteStatus? {
@@ -348,20 +379,31 @@ extension AppSession {
 // MARK: What every round does for open links
 
 extension AppSession {
-    func settleOpenInvites(through mailbox: any Mailbox) async {
-        if let settlingOpenInvites { return await settlingOpenInvites.value }
-        let task = Task { await settleOpenInvitesOnce(through: mailbox) }
-        settlingOpenInvites = task
+    enum OpenInviteSide { case made, taken }
+
+    func settleOpenInvites(_ side: OpenInviteSide, through mailbox: any Mailbox) async {
+        if let settling = settlingOpenInvites[side] { return await settling.value }
+        let task = Task {
+            switch side {
+            case .made: await settleOpenInvitesMade(through: mailbox)
+            case .taken: await settleOpenInvitesTaken(through: mailbox)
+            }
+        }
+        settlingOpenInvites[side] = task
         await task.value
-        settlingOpenInvites = nil
+        settlingOpenInvites[side] = nil
     }
 
-    private func settleOpenInvitesOnce(through mailbox: any Mailbox) async {
+    private func settleOpenInvitesTaken(through mailbox: any Mailbox) async {
+        noteWhoGotIn()
+        guard let drops = mailbox as? any OpenDropMailbox, let pairs = pairs() else { return }
+        for id in persisted.openInvitesTaken.map(\.invite.id) { await settleTaken(id, drops, pairs) }
+    }
+
+    private func settleOpenInvitesMade(through mailbox: any Mailbox) async {
         noteWhoGotIn()
         guard let drops = mailbox as? any OpenDropMailbox, let pairs = pairs() else { return }
         let made = persisted.openInvitesMade.map(\.invite.id)
-        let taken = persisted.openInvitesTaken.map(\.invite.id)
-
         do {
             let listed = try await drops.ownOpenDrops(in: pairs)
             let standing = Set(listed.map(\.invite))
@@ -370,7 +412,6 @@ extension AppSession {
         } catch {
             reportOpenLink("the links this person made could not be listed", error)
         }
-        for id in taken { await settleTaken(id, drops, pairs) }
     }
 
     private func noteWhoGotIn() {
@@ -409,22 +450,29 @@ extension AppSession {
             if listed { try? await drops.deleteOwnOpenDrop(id, in: pairs) }
             return
         }
-        guard clock.now < made.invite.expiresAt else { return await close(id, as: .ended, drops, pairs) }
+        let mayStillAnswer = clock.now < made.invite.expiresAt
         if let joiner = made.code?.participantID, roster(of: made.invite.room).members.contains(joiner) {
-            return await finish(id, at: .read, drops, pairs)
+            guard mayStillAnswer, waitsToBeRead(made) else { return await finish(id, at: .read, drops, pairs) }
+        } else {
+            guard mayStillAnswer else { return await close(id, as: .ended, drops, pairs) }
+            guard made.letIn != true else { return await finish(id, at: .read, drops, pairs) }
         }
 
         let notes: [OpenDropNote]
         do {
             notes = try await drops.readOwnOpenDrop(id, in: pairs)
         } catch OpenInviteError.gone {
+            if waitsToBeRead(made), let joiner = made.code?.participantID { await showOut(joiner, of: made.invite.room) }
             return await close(id, as: .rescinded, drops, pairs)
         } catch {
             return reportOpenLink("a link's drop could not be read by the person who made it", error)
         }
         guard notes.count <= OpenDropRules.tripNotes,
             notes.reduce(0, { $0 + OpenDropRules.weigh($1) }) <= OpenDropRules.tripBytes
-        else { return await close(id, as: .tripped, drops, pairs) }
+        else {
+            guard made.letIn != true else { return await finish(id, at: .read, drops, pairs) }
+            return await close(id, as: .tripped, drops, pairs)
+        }
 
         let kept = notesToKeep(notes, for: id)
         let keptNames = Set(kept.map(\.name))
@@ -440,26 +488,42 @@ extension AppSession {
         }
     }
 
-    private func notesToKeep(_ notes: [OpenDropNote], for id: UUID) -> [(name: String, claim: OpenClaim?)] {
+    private func waitsToBeRead(_ made: OpenInviteMade) -> Bool {
+        guard made.lettingIn == true, let attestation = made.issued?.attestation else { return false }
+        let roster = roster(of: made.invite.room)
+        return roster.requests[attestation.joiner]?.signature == attestation.signature && !roster.hasOpened(attestation)
+    }
+
+    private func showOut(_ joiner: ParticipantID, of room: RoomID) async {
+        do {
+            try await remove(joiner, from: room)
+        } catch {
+            reportOpenLink("a link taken back on another device let somebody in, and they could not be removed", error)
+        }
+    }
+
+    private typealias KeptNote = (name: String, claim: OpenClaim?, storedAt: Date)
+
+    private func notesToKeep(_ notes: [OpenDropNote], for id: UUID) -> [KeptNote] {
         guard let made = made(id) else { return [] }
         if let taken = made.claim {
             let answer = OpenAnswer.noteName(for: taken)
             return notes.compactMap { note in
-                guard OpenDropRules.weigh(note) <= OpenDropRules.noteByteCeiling else { return nil }
+                guard OpenDropRules.weigh(note) <= OpenDropRules.ceiling(for: note.kind) else { return nil }
                 if note.name == OpenClaim.noteName(for: taken), [OpenDropWire.claim, OpenDropWire.reply].contains(note.kind) {
-                    return (note.name, nil)
+                    return (note.name, nil, note.storedAt)
                 }
-                if note.name == answer, note.kind == OpenDropWire.answer { return (note.name, nil) }
+                if note.name == answer, note.kind == OpenDropWire.answer { return (note.name, nil, note.storedAt) }
                 return nil
             }
         }
-        return notes.compactMap { note in wellFormedClaim(note, for: made.invite).map { (note.name, $0) } }
+        return notes.compactMap { note in wellFormedClaim(note, for: made.invite).map { (note.name, $0, note.storedAt) } }
     }
 
     private func wellFormedClaim(_ note: OpenDropNote, for invite: OpenInvite) -> OpenClaim? {
         guard let identity = enrolment?.identity, note.kind == OpenDropWire.claim,
             note.name.hasPrefix(OpenDropWire.claim + "-"),
-            OpenDropRules.weigh(note) <= OpenDropRules.noteByteCeiling,
+            OpenDropRules.weigh(note) <= OpenDropRules.claimByteCeiling,
             let opened = try? OpenSeal.open(note.sealed, with: identity, invite: invite.id, kind: OpenDropWire.claim),
             let claim = try? JSONDecoder().decode(OpenClaim.self, from: opened),
             (try? claim.verify(for: invite)) != nil,
@@ -470,12 +534,14 @@ extension AppSession {
         return claim
     }
 
-    private func spend(_ id: UUID, onTheFirstOf kept: [(name: String, claim: OpenClaim?)]) async -> Bool {
-        guard let first = kept.compactMap(\.claim).min(by: { $0.noteName < $1.noteName }) else { return false }
+    private func spend(_ id: UUID, onTheFirstOf kept: [KeptNote]) async -> Bool {
+        guard let made = made(id), let first = kept.min(by: { $0.name < $1.name }), let claim = first.claim else { return false }
         changeMade(id) {
             $0.stage = .spent
-            $0.claim = first.hash
-            $0.code = first.code
+            $0.claim = claim.hash
+            $0.code = claim.code
+            $0.ahead = claim.ahead.flatMap { $0.fits(made.invite, for: claim.code) ? $0 : nil }
+            $0.claimedAt = first.storedAt
         }
         return await keep("an open link's spent mark")
     }
@@ -502,8 +568,16 @@ extension AppSession {
             guard await keep("the invite an open link answered with") else { return }
             guard isAnswering(id) else { return await withdrawAnswer(id, drops, pairs) }
         }
+        let isLetIn: Bool
         do {
-            let answer = OpenAnswer(claim: claim, invite: issued)
+            isLetIn = try await letIn(id, holding: issued.attestation)
+        } catch {
+            reportOpenLink("could not let in the person it answered; the next round tries again", error)
+            return
+        }
+        guard isAnswering(id) else { return await withdrawAnswer(id, drops, pairs) }
+        do {
+            let answer = OpenAnswer(claim: claim, invite: issued, letIn: isLetIn ? true : nil)
             let sealed = try OpenSeal.seal(
                 try Self.noteEncoder.encode(answer), to: code.keys, invite: id, kind: OpenDropWire.answer)
             try await drops.writeOwnOpenDrop(
@@ -515,6 +589,59 @@ extension AppSession {
         guard isAnswering(id) else { return await withdrawAnswer(id, drops, pairs) }
         changeMade(id) { $0.stage = .answered }
         _ = await keep("an open link's answer")
+    }
+
+    private func letIn(_ id: UUID, holding attestation: MembershipAttestation) async throws -> Bool {
+        guard let made = made(id), let ahead = made.ahead else { return false }
+        let (room, joiner) = (attestation.room, attestation.joiner)
+        let consented = JoinConsentedBody(invitation: attestation.signature, consent: ahead.consent)
+        guard roster(of: room).access.admitsOnInvitation, (try? consented.verify(consentingTo: attestation)) != nil
+        else { return false }
+        meet(joiner, holding: ahead.devices, storedAt: made.claimedAt ?? clock.now)
+        guard !deviceRecipients(of: joiner).isEmpty else { return false }
+
+        changeMade(id) { $0.lettingIn = true }
+        try await oweKeyRotation(in: room)
+        try await saveState()
+        guard isAnswering(id) else { return false }
+
+        if !roster(of: room).members.contains(joiner) {
+            try await append(try Payload.joinConsented(consented), to: room)
+        }
+        guard roster(of: room).members.contains(joiner) else {
+            changeMade(id) { $0.lettingIn = nil }
+            return false
+        }
+        guard isAnswering(id) else {
+            try await remove(joiner, from: room)
+            return false
+        }
+        changeMade(id) { $0.letIn = true }
+        owe(everythingSaidIn: room, to: joiner, for: id)
+        update(\.letSomebodyIn, to: true)
+        try await rotateOwedKey(in: room)
+        return true
+    }
+
+    private func meet(_ person: ParticipantID, holding devices: [DeviceCertificate], storedAt: Date) {
+        guard deviceRecipients(of: person).isEmpty else { return }
+        for device in devices.approversFirst {
+            do {
+                try replica.admit(device, storedAt: storedAt)
+            } catch {
+                reportOpenLink("a device of the person it lets in was refused", error)
+            }
+        }
+        recordAuthority()
+    }
+
+    private func owe(everythingSaidIn room: RoomID, to person: ParticipantID, for invite: UUID) {
+        let request = RepairRequest(
+            id: RepairID(rawValue: invite),
+            authors: roster(of: room).members.sorted { $0.rawValue.lexicographicallyPrecedes($1.rawValue) },
+            heads: VectorClock(), gaps: [], room: room)
+        persisted.repairDuties.removeAll { $0.from == person && $0.request.scope == request.scope }
+        persisted.repairDuties.append(RepairDuty(request: request, from: person))
     }
 
     private func isAnswering(_ id: UUID) -> Bool { made(id)?.stage == .spent }
@@ -639,6 +766,7 @@ extension AppSession {
         case .matched, .refused, .gone, .ended:
             return
         }
+        if taken.stage == .answered, taken.isLetIn == true { return await comeIn(id, drops, pairs) }
         guard clock.now < taken.invite.expiresAt else {
             changeTaken(id) { $0.stage = .ended }
             _ = await keep("an open link that ended")
@@ -665,14 +793,24 @@ extension AppSession {
         if self.taken(id)?.stage == .claimed {
             if let answer = answer(in: notes, for: taken) {
                 changeTaken(id) {
-                    $0.answer = answer
+                    $0.answer = answer.invite
+                    $0.isLetIn = answer.letIn
                     $0.stage = .answered
                 }
                 guard await keep("the answer to an open link") else { return }
+                if answer.letIn == true { return await comeIn(id, drops, pairs) }
+            } else if Self.holdsAnAnswer(notes, besides: OpenAnswer.noteName(for: taken.claim.hash)) {
+                changeTaken(id) { $0.stage = .gone }
+                _ = await keep("an open link somebody else took")
+                try? await drops.leaveTheirOpenDrop(taken.invite.drop, in: pairs)
+                return
             } else if !notes.contains(where: { $0.name == taken.claim.noteName }), !Self.holdsAnAnswer(notes) {
                 do {
-                    let note = try Self.claimNote(taken.claim, for: taken.invite)
-                    try await drops.writeTheirOpenDrop(note, to: taken.invite.drop, in: pairs)
+                    let claim = taken.claimLanded == true ? taken.claim.withoutConsent : taken.claim
+                    try await drops.writeTheirOpenDrop(
+                        try Self.claimNote(claim, for: taken.invite), to: taken.invite.drop, in: pairs)
+                    changeTaken(id) { $0.claimLanded = true }
+                    _ = await keep("an open link's claim that landed")
                 } catch {
                     reportOpenLink("the claim was not written again", error)
                 }
@@ -682,11 +820,21 @@ extension AppSession {
         if self.taken(id)?.stage == .answered { await reply(id, drops, pairs) }
     }
 
-    private static func holdsAnAnswer(_ notes: [OpenDropNote]) -> Bool {
-        notes.contains { $0.kind == OpenDropWire.answer && $0.name.hasPrefix(OpenDropWire.answer + "-") }
+    private func comeIn(_ id: UUID, _ drops: any OpenDropMailbox, _ pairs: Pairs) async {
+        guard let taken = taken(id) else { return }
+        changeTaken(id) { $0.stage = .replied }
+        guard await keep("an open link that let this person in") else { return }
+        await redeemTaken(id)
+        try? await drops.leaveTheirOpenDrop(taken.invite.drop, in: pairs)
     }
 
-    private func answer(in notes: [OpenDropNote], for taken: OpenInviteTaken) -> Invite? {
+    private static func holdsAnAnswer(_ notes: [OpenDropNote], besides own: String? = nil) -> Bool {
+        notes.contains {
+            $0.kind == OpenDropWire.answer && $0.name.hasPrefix(OpenDropWire.answer + "-") && $0.name != own
+        }
+    }
+
+    private func answer(in notes: [OpenDropNote], for taken: OpenInviteTaken) -> OpenAnswer? {
         guard let identity = enrolment?.identity,
             let note = notes.first(where: {
                 $0.name == OpenAnswer.noteName(for: taken.claim.hash) && $0.kind == OpenDropWire.answer
@@ -701,7 +849,7 @@ extension AppSession {
             invite.attestation.joinerCommitment == taken.claim.code.commitment,
             invite.attestation.expiresAt <= taken.invite.expiresAt
         else { return nil }
-        return invite
+        return OpenAnswer(claim: answer.claim, invite: invite, letIn: answer.letIn)
     }
 
     private func reply(_ id: UUID, _ drops: any OpenDropMailbox, _ pairs: Pairs) async {

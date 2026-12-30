@@ -3853,6 +3853,58 @@ Details and tests are in [the design](designs/open-invite.md#the-session-as-buil
 
 <!-- COPY END a1d71778 -->
 
+<!-- COPY BEGIN f24b9f6d [NEEDS HUMAN REVIEW] -->
+
+### A plain open link needs the inviter's phone once
+
+**RULED 2026-12-30 by Griff.** He approved these four sentences ("cool, build it"):
+
+1. The inviter's phone lets the person in from one visible notification, even if the app was swiped away. If the phone is
+   off, offline or not allowed to notify, the person waits until it is back or the app is opened.
+2. A link lets in one person, for one day.
+3. The link says only what kind of list it is.
+4. A secure link still waits for both people to compare characters.
+
+He also accepted that Rescind cannot stop somebody once the phone has answered, and that everybody in the room needs the
+new version.
+
+**PROPOSED 2026-12-30 by Claude**, how it is done:
+
+- The opener's claim carries a **consent**: their identity's signature over the room, the inviter, their commitment and
+  the link's end. It also carries the certificate of the device that opened the link, and of the devices that approved
+  it. The inviter's phone writes the consent into the room as `joinConsented`, which counts as the confirmation of the
+  invitation it just signed. It then changes the room's key and queues the whole history, before it writes the answer.
+- A consent works for one invitation. The roster remembers which one, so a removed person cannot be put back with it.
+- The opener still sends today's confirmation afterward. It reveals the nonce, lets an older version of the app see them
+  in the room, and tells the inviter's phone that the drop can go. It rings nobody.
+- A claim with no consent, one that does not verify, a secure link, a room that votes and an older version of the app on
+  either phone all fall back to the two turns described above.
+- A claim may now be 16,384 bytes. A device certificate is about 2,000, and a phone approved by another device needs both.
+- A second opener is told at once: an answer in the drop that is not theirs means the link is gone.
+- A round now answers links after it has collected and before it sends, so one round reads the claim and sends the key and
+  the history. The opener reads their answer before collecting, so one round shows them the room.
+- A link taken back on the inviter's other device, before the person let in was heard from, removes that person.
+
+**Cost:** the inviter's phone cannot be stopped between answering and letting in. The four notes in a join are now two,
+and one ordinary confirmation.
+
+**What would change it:** an identity that can sign for somebody else's join. `OpenInviteOneWakeTests` and
+`JoinConsentTests` try to break each sentence. **Not proven on iCloud**: it has run only against the in-memory drop.
+
+### Two processes over one set of files take turns with a pen
+
+**PROPOSED 2026-12-30 by Claude** — a default, not a constraint. He has not ruled on this.
+
+An app and its notification extension can both write now, so files that survive two writers are not enough: whichever
+process has the older copy in memory would sign the same position twice or save old state over new. `StoragePen` is a file
+lock with a mark in it. A write needs the lock and a copy no older than the mark; otherwise it throws `heldElsewhere` and
+changes nothing. A process that takes the pen and finds another's mark loads again first.
+
+**Cost:** an app that is suspended while it holds the lock is stopped by iOS, so it has to put the pen down when its
+background work ends. Outpost's own extension reads only and does not use it. `OnePenForTwoProcessesTests` holds it.
+
+<!-- COPY END f24b9f6d -->
+
 <!-- COPY BEGIN b87afd1e [NEEDS HUMAN REVIEW] -->
 
 ### The iCloud drop reads its own record type whole and leaves every other type unread

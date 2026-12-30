@@ -1339,8 +1339,9 @@ iCloud.
 | The claim key | A fresh Ed25519 key per link (`OpenInvite.issue`). Its public half is `claimKey`; its 32-byte private half is the link's `secret`, carried only in the link. | One invite: its public half is inside the inviter's signature, and its signature names the invite's id. |
 | The invite's signature | The inviter's identity signing key, domain `carpenter.open-invite.v1`. | The invite's id, the room, the inviter's id and all three of their public keys, the issue and end times, the mode, `claimKey`, and the drop's account and address. `verify(at:)` also refuses an inviter id that is not the hash of those keys, a link past its end, and a link signed for more than a day. |
 | The claim's proof | The claim key, domain `carpenter.open-claim.v1`. | The invite's id, the opener's three public keys, their commitment and phrase length, and, only when the code carries one, their signed pair link (account, address, signature). The claim's hash is SHA-256 of those bytes and the proof; it names the note (`claim-<hex>`) and is what the answer and the reply point at. |
+| The consent | The opener's identity signing key, domain `carpenter.join-consent.v1` (`JoinConsent`). Plain links only. | The room, the inviter's id, the opener's id, their commitment, and the link's end. It does not reveal the nonce. It is outside the claim's proof and hash, so an older version ignores it. It counts only for an invitation by that inviter to that room, over that commitment, ending no later, and only for the first one it is used with. |
 | The reply's signature | The opener's identity signing key, domain `carpenter.open-reply.v1`. | The claim's hash, and the opener's nonce when there is one. Absent means absent: a reply with no nonce signs one field, not a marker. |
-| The note seal | HPKE, `Curve25519_SHA256_ChachaPoly`, base mode, to the recipient's identity agreement key (`OpenSeal`). | `info` is domain `carpenter.open-seal.v1` with the invite's id and the note's kind, so a note sealed for one invite or kind does not open as another. The stored bytes are the 32-byte encapsulated key and then the ciphertext. Opening refuses fewer than 32 bytes or more than 4,096 before HPKE runs. |
+| The note seal | HPKE, `Curve25519_SHA256_ChachaPoly`, base mode, to the recipient's identity agreement key (`OpenSeal`). | `info` is domain `carpenter.open-seal.v1` with the invite's id and the note's kind, so a note sealed for one invite or kind does not open as another. The stored bytes are the 32-byte encapsulated key and then the ciphertext. Opening refuses fewer than 32 bytes, or more than 4,096 (16,384 for a claim), before HPKE runs. |
 
 Claims and replies are sealed to the inviter; answers to the opener's code keys. Base mode does not
 authenticate the sender: anybody who knows a person's public keys can seal a note to them. What a note
@@ -1380,6 +1381,10 @@ signature; it decides which of the ones above it believes.
   of kind `claim`, opens under this invite, carries a proof made with this link's claim key over this
   invite's id, and names a code that is neither its own member's nor somebody already in the room.
   Which claim it takes is decided by name order, never by a time somebody else wrote.
+- **The making device lets somebody in on their consent** only if the link is plain, the room admits on an invitation, the
+  consent verifies against the invitation just signed, and the certificates in the claim give it a device to seal the
+  key to. It takes those certificates only when it knows no device of theirs, timed by iCloud's date on the claim. A
+  claim made by a device its owner removed is no better checked than a removed device's first packet is today.
 - **The opener takes an answer** only if it opens under this invite and kind `answer` with the
   opener's identity, points at the opener's own claim, and carries an invitation that passes today's
   `inspect` (it names this member, is signed by the inviter it names, and has not ended), whose

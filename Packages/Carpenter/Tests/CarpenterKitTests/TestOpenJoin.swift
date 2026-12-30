@@ -92,6 +92,19 @@ final class OpenLinkScene {
         try await opener.takeOpenInvite(from: link, scheme: Self.scheme, through: mailbox)
     }
 
+    func takeAsAnOlderVersion(_ link: URL, by opener: AppSession) async throws {
+        let invite = try await take(link, by: opener)
+        let index = try #require(opener.persisted.openInvitesTaken.firstIndex { $0.invite.id == invite.id })
+        let claim = opener.persisted.openInvitesTaken[index].claim.withoutConsent
+        opener.persisted.openInvitesTaken[index].claim = claim
+        let note = OpenDropNote(
+            name: claim.noteName, kind: OpenDropWire.claim,
+            sealed: try OpenSeal.seal(
+                try AppSession.noteEncoder.encode(claim), to: invite.inviterKeys, invite: invite.id,
+                kind: OpenDropWire.claim))
+        try await write(note, into: invite, as: try await account(of: opener))
+    }
+
     func rounds(_ count: Int, _ sessions: [AppSession], matching id: UUID? = nil) async throws {
         for _ in 0..<count {
             for session in sessions { try await session.sync(through: mailbox) }

@@ -181,8 +181,8 @@ struct OpenInviteValueTests {
         #expect(throws: CryptoError.openFailed) {
             try OpenSeal.open(sealed.prefix(31), with: fixture.inviter, invite: invite, kind: OpenDropWire.claim)
         }
-        #expect(throws: OpenInviteError.tooLarge(bytes: 4_097, ceiling: 4_096)) {
-            try OpenSeal.open(Data(count: 4_097), with: fixture.inviter, invite: invite, kind: OpenDropWire.claim)
+        #expect(throws: OpenInviteError.tooLarge(bytes: 16_385, ceiling: 16_384)) {
+            try OpenSeal.open(Data(count: 16_385), with: fixture.inviter, invite: invite, kind: OpenDropWire.claim)
         }
     }
 

@@ -10,16 +10,17 @@ public enum OpenSeal {
         }
         var sender = try HPKE.Sender(recipientKey: recipient, ciphersuite: suite, info: info(invite: invite, kind: kind))
         let sealed = sender.encapsulatedKey + (try sender.seal(plaintext))
-        guard sealed.count <= OpenDropRules.noteByteCeiling else {
-            throw OpenInviteError.tooLarge(bytes: sealed.count, ceiling: OpenDropRules.noteByteCeiling)
-        }
+        try refuseOverweight(sealed, kind: kind)
         return sealed
     }
 
+    private static func refuseOverweight(_ sealed: Data, kind: String) throws {
+        let ceiling = OpenDropRules.ceiling(for: kind)
+        guard sealed.count <= ceiling else { throw OpenInviteError.tooLarge(bytes: sealed.count, ceiling: ceiling) }
+    }
+
     public static func open(_ sealed: Data, with identity: Identity, invite: UUID, kind: String) throws -> Data {
-        guard sealed.count <= OpenDropRules.noteByteCeiling else {
-            throw OpenInviteError.tooLarge(bytes: sealed.count, ceiling: OpenDropRules.noteByteCeiling)
-        }
+        try refuseOverweight(sealed, kind: kind)
         guard sealed.count >= encapsulatedByteCount,
             let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: identity.agreementSeed),
             var recipient = try? HPKE.Recipient(

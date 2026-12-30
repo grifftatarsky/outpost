@@ -46,7 +46,9 @@ extension AppSession {
 
             enrolment = Enrolment(
                 identity: identity, device: device, deviceIsNew: existingDevice == nil)
-            persisted = try await storage.documents.load(PersistedState.self) ?? PersistedState()
+            let onDisk = try await storage.documents.load(PersistedState.self)
+            stateOnDisk = onDisk
+            persisted = onDisk ?? PersistedState()
             organisation = persisted.organisation
             await loadAddressBook()
 

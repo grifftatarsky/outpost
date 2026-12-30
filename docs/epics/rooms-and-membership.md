@@ -1612,7 +1612,8 @@ pressing They Do Not Match kills the link. A link lasts a day and admits one per
 itself is today's: a join request, the invitation, the confirmation, and the room's own rule for who
 gets in. The guarantees and the limits on the drop, each with the tests that try to break it, are in
 [the design](../designs/open-invite.md), which Griff approved: "Yes, doc first", then "Build with
-limits".
+limits". Since 2026-12-30 a plain link needs the inviter's phone
+[once](../decisions.md#a-plain-open-link-needs-the-inviters-phone-once).
 
 <!-- COPY END 2c413a76 -->
 

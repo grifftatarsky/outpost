@@ -20,9 +20,13 @@ extension AppSession {
             Diagnostics.sync.notice("round: iCloud is holding this device; sending and fetching nothing")
             return SyncReport()
         }
-        guard let pairs = pairs() else { throw AppSessionError.noIdentity }
         let inDoubt = WritesInDoubt()
-        let session = SyncSession(mailbox: mailbox, pairs: pairs, clock: clock, inDoubt: inDoubt)
+        if mode == .full {
+            update(\.letSomebodyIn, to: false)
+            await settleOpenInvites(.taken, through: mailbox)
+        }
+        guard var pairs = pairs() else { throw AppSessionError.noIdentity }
+        var session = SyncSession(mailbox: mailbox, pairs: pairs, clock: clock, inDoubt: inDoubt)
         if mode == .full { await pairUp(through: mailbox) }
 
         var report = SyncReport()
@@ -45,7 +49,14 @@ extension AppSession {
         await oweNewKeysWhereARemovedDeviceHoldsOne()
         if mode == .full {
             update(\.viewMayBeStale, to: refusalWatch.holdsKeys(after: report.refusals, at: clock.now))
+            await takeBackWhatClosedOpenInvitesAnswered()
+            await relayJoinConfirmations(report.confirmations)
+            await settleOpenInvites(.made, through: mailbox)
             await pairUp(through: mailbox)
+            if letSomebodyIn, let widened = self.pairs() {
+                pairs = widened
+                session = SyncSession(mailbox: mailbox, pairs: widened, clock: clock, inDoubt: inDoubt)
+            }
             if !writesInDoubt.isEmpty { await mailbox.lookAgain() }
             if let sent = try? await mailbox.sentPackets(in: pairs) {
                 await settleWhatWasSent(sent, through: mailbox, in: pairs)
@@ -79,11 +90,7 @@ extension AppSession {
         do { try await recordWhatArrived(report) } catch { firstFailure = firstFailure ?? error }
         recordWhatWasSent(report)
         keepTrackOf(await inDoubt.taken())
-        if mode == .full {
-            await takeBackWhatClosedOpenInvitesAnswered()
-            await doWhatIsOwed(after: report, through: session)
-            await settleOpenInvites(through: mailbox)
-        }
+        if mode == .full { await doWhatIsOwed(after: report, through: session) }
 
         update(\.forks, to: replica.forks)
         update(\.integrity.forks, to: replica.forks)
@@ -191,6 +198,7 @@ extension AppSession {
         }
         keepTrackOf(await inDoubt.taken(), carrying: owedGrants)
         noteWhatIsStillOwed(after: report, sending: sending, fresh: freshHashes, heldBackForGood: forGood)
+        noteConfirmationsSent(owedConfirmations, in: report)
 
         for wrote in report.written where !wrote.grants.isEmpty {
             let carried = Set(owedGrants.filter { wrote.grants.contains($0.grant) }.map(\.receipt))
@@ -466,7 +474,6 @@ extension AppSession {
         await repairWhatHasNotFilledItself()
         await runRepairs(session, excluding: Set(report.written.flatMap(\.entries)))
         await rotateKeysOwedToDepartures()
-        await relayJoinConfirmations(report.confirmations)
         await raiseSoloChecksOwed()
         await settleOwedKeyRotations()
         await publishCommentTallies()

@@ -39,6 +39,10 @@ public struct RoomRoster: Hashable, Sendable {
 
     private var confirmations: [Data: Date] = [:]
 
+    private var opened: Set<Data> = []
+
+    private var consentsUsed: [Data: Data] = [:]
+
     private var rescinded: Set<Data> = []
 
     private var spent: Set<Data> = []
@@ -106,6 +110,10 @@ public struct RoomRoster: Hashable, Sendable {
 
     public func hasConfirmed(_ attestation: MembershipAttestation) -> Bool {
         confirmations[attestation.signature] != nil
+    }
+
+    public func hasOpened(_ attestation: MembershipAttestation) -> Bool {
+        opened.contains(attestation.signature)
     }
 
     public func rewrapTargets(of member: ParticipantID) -> Set<ParticipantID> {
@@ -275,7 +283,7 @@ public struct RoomRoster: Hashable, Sendable {
 
     public static let rosterShaping: Set<PayloadType> = [
         .roomProfile, .roomAccess, .joinRequest, .joinConfirmed, .invitationRescinded, .admission,
-        .removal, .departure,
+        .removal, .departure, .joinConsented,
     ]
 
     enum Change: Sendable {
@@ -283,6 +291,7 @@ public struct RoomRoster: Hashable, Sendable {
         case access(RoomAccess)
         case request(MembershipAttestation)
         case confirmation(JoinConfirmedBody)
+        case consent(JoinConsentedBody)
         case rescinded(Data)
         case admission(AdmissionBody)
         case removal(ParticipantID)
@@ -294,6 +303,7 @@ public struct RoomRoster: Hashable, Sendable {
             case .roomAccess: (try? payload.decode(RoomAccessBody.self)).map { .access($0.access) }
             case .joinRequest: (try? payload.decode(JoinRequestBody.self)).map { .request($0.attestation) }
             case .joinConfirmed: (try? payload.decode(JoinConfirmedBody.self)).map(Change.confirmation)
+            case .joinConsented: (try? payload.decode(JoinConsentedBody.self)).map(Change.consent)
             case .invitationRescinded:
                 (try? payload.decode(InvitationRescindedBody.self)).map { .rescinded($0.invitation) }
             case .admission: (try? payload.decode(AdmissionBody.self)).map(Change.admission)
@@ -340,15 +350,18 @@ public struct RoomRoster: Hashable, Sendable {
                 let attestation = requests[confirmation.joiner],
                 signatures.confirms(confirmation, attestation)
             else { return }
-            counted.insert(entry.id)
-            let at = entry.wallTime
-            if let already = confirmations[attestation.signature] {
-                confirmations[attestation.signature] = Swift.min(already, at)
-            } else {
-                confirmations[attestation.signature] = at
-            }
+            opened.insert(attestation.signature)
+            confirm(attestation, by: entry)
 
-            if isAdmitted(confirmation.joiner) { establish(confirmation.joiner) }
+        case .consent(let consented):
+            guard established.contains(entry.author),
+                let attestation = requests[consented.consent.joiner],
+                attestation.inviter == entry.author,
+                consentsUsed[attestation.joinerCommitment, default: attestation.signature] == attestation.signature,
+                signatures.consents(consented, attestation)
+            else { return }
+            consentsUsed[attestation.joinerCommitment] = attestation.signature
+            confirm(attestation, by: entry)
 
         case .rescinded(let invitation):
             guard established.contains(entry.author),
@@ -377,6 +390,13 @@ public struct RoomRoster: Hashable, Sendable {
         case .departure:
             apply(departureOf: entry.author, at: entry.wallTime, entry: entry.id)
         }
+    }
+
+    private mutating func confirm(_ attestation: MembershipAttestation, by entry: RenderedEntry) {
+        counted.insert(entry.id)
+        let already = confirmations[attestation.signature] ?? entry.wallTime
+        confirmations[attestation.signature] = Swift.min(already, entry.wallTime)
+        if isAdmitted(attestation.joiner) { establish(attestation.joiner) }
     }
 
     private mutating func establish(_ person: ParticipantID) {

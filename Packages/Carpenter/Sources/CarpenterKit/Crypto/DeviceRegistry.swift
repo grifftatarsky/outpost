@@ -99,6 +99,18 @@ public struct DeviceRegistry: Hashable, Sendable {
         standings.keys.compactMap { submitted[$0] }
     }
 
+    public func chain(vouchingFor device: DeviceID) -> [DeviceCertificate]? {
+        var chain: [DeviceCertificate] = []
+        var next: DeviceID? = device
+        while let current = next {
+            guard activeDevices.contains(current), let certificate = submitted[current], !chain.contains(certificate)
+            else { return nil }
+            chain.append(certificate)
+            next = certificate.approvedBy
+        }
+        return chain.reversed()
+    }
+
     public var knownRevocations: [DeviceRevocation] { Array(revocations) }
 
     public var removalsInForce: [DeviceRevocation] {

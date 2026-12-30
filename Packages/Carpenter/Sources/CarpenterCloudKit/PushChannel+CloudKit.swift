@@ -2,7 +2,7 @@ import CarpenterKit
 import CloudKit
 
 extension PushChannel {
-    var notificationInfo: CKSubscription.NotificationInfo {
+    func notificationInfo(saying words: String?) -> CKSubscription.NotificationInfo {
         let info = CKSubscription.NotificationInfo()
 
         guard isVisible else {
@@ -10,13 +10,18 @@ extension PushChannel {
             return info
         }
 
-        info.alertBody = MessageNotification.generic.title
-        info.soundName = "default"
+        info.alertBody = words ?? MessageNotification.generic.title
         info.shouldSendMutableContent = true
+        if self == .openers {
+            info.shouldSendContentAvailable = true
+            info.collapseIDKey = subscriptionID
+        } else {
+            info.soundName = "default"
+        }
         return info
     }
 
-    func subscription(inZone zone: CKRecordZone.ID? = nil) -> CKSubscription {
+    func subscription(inZone zone: CKRecordZone.ID? = nil, saying words: String? = nil) -> CKSubscription {
         let subscription: CKSubscription
 
         if let zone {
@@ -29,7 +34,7 @@ extension PushChannel {
             subscription = database
         }
 
-        subscription.notificationInfo = notificationInfo
+        subscription.notificationInfo = notificationInfo(saying: words)
         return subscription
     }
 }

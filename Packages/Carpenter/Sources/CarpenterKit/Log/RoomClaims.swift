@@ -203,6 +203,7 @@ extension RoomRoster.Change {
         case .profile: entry.author
         case .request(let attestation): attestation.joiner
         case .confirmation(let confirmation): confirmation.joiner
+        case .consent(let consented): consented.consent.joiner
         case .admission(let decision): decision.joiner
         case .access, .rescinded, .removal, .departure: nil
         }

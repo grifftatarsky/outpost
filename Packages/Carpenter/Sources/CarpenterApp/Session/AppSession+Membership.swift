@@ -319,12 +319,34 @@ extension AppSession {
 
     func confirmationsOwed() -> [(to: ParticipantID, body: JoinConfirmedBody)] {
         guard let enrolment else { return [] }
-        return outstandingInvitations().compactMap { accepted in
+        return (outstandingInvitations() + invitationsLetInAhead()).compactMap { accepted in
             guard let opening = nonce(opening: accepted.attestation.joinerCommitment),
                 let body = try? JoinConfirmedBody.signed(
                     confirming: accepted.attestation, opening: opening, by: enrolment.identity)
             else { return nil }
             return (accepted.attestation.inviter, body)
+        }
+    }
+
+    func noteConfirmationsSent(_ owed: [(to: ParticipantID, body: JoinConfirmedBody)], in report: SyncReport) {
+        let reached = Set(report.written.compactMap(\.to))
+        for confirmation in owed where reached.contains(confirmation.to) {
+            confirmationsSent[confirmation.body.invitation] = clock.now
+        }
+    }
+
+    private func invitationsLetInAhead() -> [AcceptedInvitation] {
+        guard let me = enrolment?.identity.id else { return [] }
+        let now = clock.now
+        return persisted.acceptedInvitations.filter { accepted in
+            let attestation = accepted.attestation
+            guard roomsThisMemberIsIn.contains(attestation.room),
+                confirmationsSent[attestation.signature].map({
+                    now.timeIntervalSince($0) >= Self.automaticRepairInterval
+                }) ?? true
+            else { return false }
+            let roster = roster(of: attestation.room)
+            return roster.requests[me]?.signature == attestation.signature && !roster.hasOpened(attestation)
         }
     }
 
@@ -449,7 +471,6 @@ extension AppSession {
     }
 
     func relayJoinConfirmations(_ confirmations: [JoinConfirmedBody]) async {
-        update(\.letSomebodyIn, to: false)
         guard let me = enrolment?.identity.id, !confirmations.isEmpty else { return }
 
         let projected = projection
@@ -465,8 +486,8 @@ extension AppSession {
                     attestation.inviter == me,
                     attestation.signature == body.invitation,
                     roster.isOpen(attestation),
-                    !attestation.hasLapsed(at: collectedAt),
-                    !roster.hasConfirmed(attestation),
+                    !attestation.hasLapsed(at: collectedAt) || roster.members.contains(body.joiner),
+                    !roster.hasOpened(attestation),
                     claimed.insert(body.joiner).inserted,
                     (try? body.verify(confirming: attestation)) != nil
                 else { continue }
@@ -475,13 +496,14 @@ extension AppSession {
             }
         }
 
-        update(\.letSomebodyIn, to: !owed.isEmpty)
         for (room, body) in owed {
             do {
+                let wasIn = roster(of: room).members.contains(body.joiner)
+                if !wasIn { update(\.letSomebodyIn, to: true) }
                 try await append(try Payload.joinConfirmed(body), to: room)
 
                 let roster = roster(of: room)
-                if roster.access.admitsOnInvitation, roster.members.contains(body.joiner) {
+                if !wasIn, roster.access.admitsOnInvitation, roster.members.contains(body.joiner) {
                     try await advanceEpoch(of: room)
                 }
             } catch {
