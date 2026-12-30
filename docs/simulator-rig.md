@@ -148,7 +148,7 @@ Measured on this Mac on 2026-09-01 and since.
 | CloudKit against a real account | yes | Unless the account has Advanced Data Protection on; see below. |
 | App Group container shared with the extension | yes | `storage: … appGroup=true` in the log. |
 | Push from real APNs | registers | A real sandbox token on Apple silicon. A bell rung by the other account on 2026-09-14 did not arrive in five minutes. |
-| Notification service extension | yes | Runs, including for `xcrun simctl push`. |
+| Notification service extension | only for real pushes | Since Xcode 27, `xcrun simctl push` shows the banner and does not run it. |
 | Keychain generic password items | yes | Persist across launches. `simctl uninstall` does not clear them. |
 | Keychain access groups | no | Simulator builds are unsigned, so the app and extension's shared group behaves differently than on a phone. |
 | Sensitive Content Analysis | yes | Judged a photo clear on 2026-09-04. A positive verdict needs Apple's test profile on a phone. |
