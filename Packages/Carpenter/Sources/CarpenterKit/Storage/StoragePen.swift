@@ -13,6 +13,12 @@ public final class StoragePen: Sendable {
         var writing = 0
         var isWanted = false
         var reading: String??
+        var whenDown: [@Sendable () -> Void] = []
+
+        mutating func takeWhenDown() -> [@Sendable () -> Void] {
+            defer { whenDown = [] }
+            return whenDown
+        }
     }
 
     @TaskLocal private static var isReading = false
@@ -30,27 +36,35 @@ public final class StoragePen: Sendable {
 
     @discardableResult
     public func take() -> Bool {
-        hold.withLock { hold in
-            hold.isWanted = true
-            guard hold.descriptor == nil else { return true }
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let descriptor = open(url.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
-            guard descriptor >= 0 else { return false }
-            guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
-                close(descriptor)
-                return false
-            }
-            hold.descriptor = descriptor
-            hold.hasSigned = false
-            return true
-        }
+        let (taken, waiting) = hold.withLock { hold in (pick(up: &hold), hold.takeWhenDown()) }
+        for done in waiting { done() }
+        return taken
     }
 
-    public func putDown() {
-        hold.withLock { hold in
-            hold.isWanted = false
-            if hold.writing == 0 { Self.release(&hold) }
+    private func pick(up hold: inout Hold) -> Bool {
+        hold.isWanted = true
+        guard hold.descriptor == nil else { return true }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let descriptor = open(url.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { return false }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            close(descriptor)
+            return false
         }
+        hold.descriptor = descriptor
+        hold.hasSigned = false
+        return true
+    }
+
+    public func putDown(whenDown: @escaping @Sendable () -> Void = {}) {
+        let waiting = hold.withLock { hold in
+            hold.isWanted = false
+            hold.whenDown.append(whenDown)
+            guard hold.writing == 0 else { return [@Sendable () -> Void]() }
+            Self.release(&hold)
+            return hold.takeWhenDown()
+        }
+        for done in waiting { done() }
     }
 
     public var isHeld: Bool { hold.withLock { $0.descriptor != nil } }
@@ -103,10 +117,13 @@ public final class StoragePen: Sendable {
     }
 
     private func end() {
-        hold.withLock { hold in
+        let waiting = hold.withLock { hold in
             hold.writing -= 1
-            if hold.writing == 0, !hold.isWanted { Self.release(&hold) }
+            guard hold.writing == 0, !hold.isWanted else { return [@Sendable () -> Void]() }
+            Self.release(&hold)
+            return hold.takeWhenDown()
         }
+        for done in waiting { done() }
     }
 
     private static func release(_ hold: inout Hold) {

@@ -2,6 +2,7 @@
 @testable import CarpenterKit
 import CarpenterKitTesting
 import Foundation
+import Synchronization
 import Testing
 
 @Suite("Two processes over one set of files take turns", .tags(.membership))
@@ -30,6 +31,36 @@ struct OnePenForTwoProcessesTests {
         #expect(!other.take())
         app.putDown()
         #expect(other.take())
+    }
+
+    @Test("Putting it down says when: at once with nothing being written, else once the write has landed")
+    func saysWhenItIsDown() async throws {
+        let (app, other) = (StoragePen(inDirectory: folder), StoragePen(inDirectory: folder))
+        let downs = Mutex(0)
+        let down: @Sendable () -> Void = { downs.withLock { $0 += 1 } }
+        #expect(app.take())
+        await app.reading {}
+        app.putDown(whenDown: down)
+        #expect(downs.withLock { $0 } == 1)
+
+        #expect(app.take())
+        try await app.write {
+            app.putDown(whenDown: down)
+            #expect(downs.withLock { $0 } == 1, "it said it was down in the middle of a write")
+            #expect(!other.take())
+        }
+        #expect(downs.withLock { $0 } == 2)
+        #expect(other.take())
+        other.putDown()
+
+        #expect(app.take())
+        await app.reading {}
+        try await app.write {
+            app.putDown(whenDown: down)
+            #expect(app.take())
+            #expect(downs.withLock { $0 } == 3, "taken back up, it left somebody waiting")
+        }
+        #expect(app.isHeld)
     }
 
     @Test("What one wrote makes the other's copy stale, and a stale copy writes nothing until it reads again")
