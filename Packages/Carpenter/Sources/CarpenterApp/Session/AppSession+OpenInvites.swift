@@ -199,6 +199,8 @@ extension AppSession {
         }
     }
 
+    public func takenOpenInvite(_ id: UUID) -> OpenInvite? { taken(id)?.invite }
+
     public var awaitsAnOpenLink: Bool {
         persisted.openInvitesTaken.contains { taken in
             guard clock.now < taken.invite.expiresAt, taken.gotIn != true,
