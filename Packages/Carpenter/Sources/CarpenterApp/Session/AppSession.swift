@@ -37,7 +37,7 @@ public struct SessionStorage: Sendable {
 
     public func written(with pen: StoragePen) -> SessionStorage {
         SessionStorage(
-            keychain: keychain, log: PennedLogStore(log, pen: pen), documents: PennedDocumentStore(documents, pen: pen),
+            keychain: PennedKeychainStore(keychain, pen: pen), log: PennedLogStore(log, pen: pen), documents: PennedDocumentStore(documents, pen: pen),
             media: media, protection: protection, vault: vault, locations: locations, settings: settings)
     }
 
@@ -497,8 +497,10 @@ public final class AppSession {
     }
 
     func restoreLog(identity: Identity) async throws {
+        let keysNotSaved = epochsNotSaved.map { ($0, chains[$0.room]?.heldSecrets(at: $0.epoch) ?? []) }
         replica = Replica()
         replica.introduce(identity.publicKeys)
+        head = nil
         roomHeads = [:]
 
         for keys in persisted.knownKeys { replica.introduce(keys) }
@@ -553,6 +555,7 @@ public final class AppSession {
                 stillOnDisk.append(entry)
             }
         }
+        for entry in entriesNotWrittenDown { _ = try? replica.integrate(entry) }
         if let ownFeed, let spentTop = replica.spentLink(atTopOf: ownFeed),
             spentTop.seq > head?.seq ?? 0
         {
@@ -565,6 +568,12 @@ public final class AppSession {
         replica.fixSupersededLines(sparing: identity.id)
 
         try await restoreEpochs()
+        for (unsaved, secrets) in keysNotSaved where !secrets.isEmpty {
+            var chain = chains[unsaved.room] ?? EpochChain(room: unsaved.room)
+            let saved = chain.heldSecrets(at: unsaved.epoch)
+            chain.restore(saved + secrets.filter { !saved.contains($0) }, at: unsaved.epoch)
+            chains[unsaved.room] = chain
+        }
 
         let unfinished = replica.closedRooms.filter {
             persisted.knownRooms.contains($0) || persisted.epochs[$0] != nil

@@ -12,7 +12,10 @@ public final class StoragePen: Sendable {
         var hasSigned = false
         var writing = 0
         var isWanted = false
+        var reading: String??
     }
+
+    @TaskLocal private static var isReading = false
 
     private let url: URL
     private let hold = Mutex(Hold())
@@ -56,9 +59,18 @@ public final class StoragePen: Sendable {
         hold.withLock { hold in hold.descriptor.map { Self.mark(in: $0) != hold.lastRead } ?? true }
     }
 
-    public func readsAfresh() {
+    public func reading(isolation: isolated (any Actor)? = #isolation, _ load: () async -> Void) async {
+        let began = hold.withLock { hold -> Bool in
+            guard let descriptor = hold.descriptor else { return false }
+            hold.reading = .some(Self.mark(in: descriptor))
+            return true
+        }
+        guard began else { return await load() }
+
+        await Self.$isReading.withValue(true, operation: load, isolation: isolation)
         hold.withLock { hold in
-            if let descriptor = hold.descriptor { hold.lastRead = Self.mark(in: descriptor) }
+            if let mark = hold.reading { hold.lastRead = mark }
+            hold.reading = nil
         }
     }
 
@@ -70,13 +82,20 @@ public final class StoragePen: Sendable {
 
     private func begin() throws {
         try hold.withLock { hold in
-            guard hold.isWanted, let descriptor = hold.descriptor, Self.mark(in: descriptor) == hold.lastRead else {
+            let known: String?
+            if let reading = hold.reading {
+                guard Self.isReading else { throw StorageError.heldElsewhere }
+                known = reading
+            } else {
+                known = hold.lastRead
+            }
+            guard hold.isWanted, let descriptor = hold.descriptor, Self.mark(in: descriptor) == known else {
                 throw StorageError.heldElsewhere
             }
             if !hold.hasSigned {
                 let mark = UUID().uuidString
                 guard pwrite(descriptor, mark, mark.utf8.count, 0) == mark.utf8.count else { throw StorageError.heldElsewhere }
-                hold.lastRead = mark
+                if hold.reading != nil { hold.reading = .some(mark) } else { hold.lastRead = mark }
                 hold.hasSigned = true
             }
             hold.writing += 1
@@ -143,4 +162,30 @@ public struct PennedDocumentStore: DocumentStore {
     }
 
     public func clear() async throws { try await pen.write { try await inner.clear() } }
+}
+
+public struct PennedKeychainStore: KeychainStore {
+    private let inner: any KeychainStore
+    private let pen: StoragePen
+
+    public init(_ inner: any KeychainStore, pen: StoragePen) {
+        self.inner = inner
+        self.pen = pen
+    }
+
+    public func data(for key: KeychainKey) async throws -> Data? { try await inner.data(for: key) }
+
+    public func set(_ data: Data, for key: KeychainKey, scope: KeychainScope) async throws {
+        try await pen.write { try await inner.set(data, for: key, scope: scope) }
+    }
+
+    public func remove(_ key: KeychainKey) async throws { try await pen.write { try await inner.remove(key) } }
+
+    public func removeAll(_ scope: KeychainScope, keeping kept: Set<KeychainKey>) async throws {
+        try await pen.write { try await inner.removeAll(scope, keeping: kept) }
+    }
+
+    public func protect(as protection: StorageProtection) async throws {
+        try await pen.write { try await inner.protect(as: protection) }
+    }
 }

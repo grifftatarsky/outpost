@@ -20,8 +20,7 @@ struct OnePenForTwoProcessesTests {
     }
 
     private func reload(_ process: (session: AppSession, pen: StoragePen)) async {
-        process.pen.readsAfresh()
-        await process.session.load()
+        await process.pen.reading { await process.session.load() }
     }
 
     @Test("Only one holds the pen, and it is free the moment it is put down")
@@ -98,11 +97,71 @@ struct OnePenForTwoProcessesTests {
         #expect(app.session.forks.isEmpty)
     }
 
+    @Test("While one reads again, what it still had to write from before is refused")
+    func nothingOldIsWrittenWhileReading() async throws {
+        let app = process()
+        #expect(app.pen.take())
+        await reload(app)
+        try await app.session.createIdentity(displayName: "Griff")
+        let room = try await app.session.createRoom(named: "Kitchen")
+        app.pen.putDown()
+
+        let other = process()
+        #expect(other.pen.take())
+        await reload(other)
+        try await other.session.send("eggs", to: room)
+        other.pen.putDown()
+
+        #expect(app.pen.take())
+        let started = AsyncStream.makeStream(of: Void.self)
+        let finish = AsyncStream.makeStream(of: Void.self)
+        let rereading = Task {
+            await app.pen.reading {
+                started.continuation.yield()
+                for await _ in finish.stream { break }
+                await app.session.load()
+            }
+        }
+        for await _ in started.stream { break }
+        app.session.persisted.knownRooms.append(RoomID(rawValue: UUID()))
+        await #expect(throws: StorageError.heldElsewhere) { try await app.session.saveState() }
+        await #expect(throws: StorageError.heldElsewhere) { try await app.session.send("old", to: room) }
+        await #expect(throws: StorageError.heldElsewhere) {
+            try await app.session.storage.keychain.set(Data([1]), for: KeychainKey("old"), scope: .device)
+        }
+        finish.continuation.yield()
+        await rereading.value
+
+        #expect(!app.pen.isStale)
+        try await app.session.send("bread", to: room)
+        #expect(app.session.messages(in: room).map(\.body) == ["eggs", "bread"])
+        #expect(app.session.forks.isEmpty)
+    }
+
+    @Test("What arrived and was not written yet is still there after reading again")
+    func whatIsOwedSurvivesReading() async throws {
+        let app = process()
+        #expect(app.pen.take())
+        await reload(app)
+        try await app.session.createIdentity(displayName: "Griff")
+        let room = try await app.session.createRoom(named: "Kitchen")
+        try await app.session.send("milk", to: room)
+        let milk = try #require(app.session.replica.allEntries.last)
+        try await app.session.storage.log.removeEntries { $0.hash == milk.hash }
+        app.session.entriesNotWrittenDown = [milk]
+
+        await reload(app)
+        #expect(app.session.messages(in: room).map(\.body) == ["milk"])
+        try await app.session.writeDownWhatIsOwed()
+        await reload(app)
+        #expect(app.session.messages(in: room).map(\.body) == ["milk"])
+    }
+
     @Test("Putting the pen down during a write lets go after the write")
     func aWriteUnderWayIsFinished() async throws {
         let (app, other) = (StoragePen(inDirectory: folder), StoragePen(inDirectory: folder))
         #expect(app.take())
-        app.readsAfresh()
+        await app.reading {}
         try await app.write {
             app.putDown()
             #expect(!other.take())
