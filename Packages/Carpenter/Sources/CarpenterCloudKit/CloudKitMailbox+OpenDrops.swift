@@ -215,7 +215,7 @@ extension CloudKitMailbox: OpenDropMailbox {
         do {
             try await save([OpenDropRecord.record(of: note, in: zone)], in: database)
         } catch {
-            throw Self.dropFailure(error)
+            throw Self.writeFailure(error)
         }
     }
 
@@ -225,11 +225,26 @@ extension CloudKitMailbox: OpenDropMailbox {
         if error is OpenInviteError || error is MailboxFailure { return error }
         if let refusal = refusal(for: error) { return refusal }
         guard let error = error as? CKError else { return error }
-        let codes = Set([error.code] + (error.partialErrorsByItemID?.values.compactMap { ($0 as? CKError)?.code } ?? []))
+        let codes = codes(of: error)
         if !codes.isDisjoint(with: dropGone) { return OpenInviteError.gone }
         if !codes.isDisjoint(with: dropRefused) { return OpenInviteError.unavailable }
         return error
     }
+
+    static func writeFailure(_ error: any Error) -> any Error {
+        let failure = dropFailure(error)
+        if (failure as? CKError)?.code == .networkUnavailable { return MailboxError.notSent }
+        guard let error = failure as? CKError, let refused = codes(of: error).first(where: noteRefused.contains) else {
+            return failure
+        }
+        return OpenInviteError.refusedByICloud(code: refused.rawValue)
+    }
+
+    private static func codes(of error: CKError) -> Set<CKError.Code> {
+        Set([error.code] + (error.partialErrorsByItemID?.values.compactMap { ($0 as? CKError)?.code } ?? []))
+    }
+
+    private static let noteRefused: Set<CKError.Code> = [.invalidArguments, .serverRejectedRequest]
 
     private static let dropGone: Set<CKError.Code> = [.zoneNotFound, .userDeletedZone, .unknownItem]
 

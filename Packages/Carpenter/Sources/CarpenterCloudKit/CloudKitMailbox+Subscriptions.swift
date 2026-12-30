@@ -30,18 +30,38 @@ extension CloudKitMailbox {
             }
             let keep = Set(wanted.map(\.subscriptionID))
             let stale = standing.map(\.subscriptionID).filter { !keep.contains($0) }
-            _ = try await container.sharedCloudDatabase.modifySubscriptions(
+            let answered = try await container.sharedCloudDatabase.modifySubscriptions(
                 saving: wanted.map { $0.subscription() }, deleting: stale)
+            let saved = wanted.map(\.subscriptionID).filter { id in
+                guard case .failure(let error)? = answered.saveResults[id] else { return true }
+                Diagnostics.sync.error(
+                    "push: \(id, privacy: .public) was refused: \(String(describing: error), privacy: .public)")
+                return false
+            }
+            let hearsOpeners = wanted.contains(.openDrop) ? await listenForOpenersOfOwnLinks() : true
             Diagnostics.sync.notice(
                 """
                 push: watching contacts' spaces — silently for packets, visibly for rings only; \
                 swept \(stale.count, privacy: .public) stale
                 """)
-            return wanted.map(\.subscriptionID)
+            return hearsOpeners ? saved : saved.filter { $0 != PushChannel.openDrop.subscriptionID }
         } catch {
             Diagnostics.sync.error(
                 "push: could not subscribe: \(String(describing: error), privacy: .public)")
             return []
+        }
+    }
+
+    private func listenForOpenersOfOwnLinks() async -> Bool {
+        do {
+            let answered = try await container.privateCloudDatabase.modifySubscriptions(
+                saving: [PushChannel.openDrop.subscription()], deleting: [])
+            for (_, outcome) in answered.saveResults { _ = try outcome.get() }
+            return true
+        } catch {
+            Diagnostics.sync.error(
+                "push: could not listen for openers of this person's links: \(String(describing: error), privacy: .public)")
+            return false
         }
     }
 

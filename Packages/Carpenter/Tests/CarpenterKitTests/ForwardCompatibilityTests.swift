@@ -157,10 +157,13 @@ extension ForwardCompatibilityTests {
         made.claim = claim.hash
         made.code = code
         made.issued = answer
+        made.letIn = true
         made.opening = Data(repeating: 6, count: 32)
         state.openInvitesMade = [made]
         var taken = OpenInviteTaken(invite: open, claim: claim, stage: .replied)
         taken.answer = answer
+        taken.triedToReply = true
+        taken.gotIn = true
         state.openInvitesTaken = [taken]
         state.wantsWhatWasSaid = true
         var mail = SiblingMail()

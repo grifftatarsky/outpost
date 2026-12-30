@@ -44,6 +44,9 @@ extension InMemoryMailbox: OpenDropMailbox {
         try failIfAskedToOnThisOpenDropWrite()
         try refuseJoiningIfAsked(drop, as: account)
         try openDrops.write(note, into: drop, as: account, at: clock.now)
+        guard losesNextOpenDropWriteAnswer else { return }
+        losesNextOpenDropWriteAnswer = false
+        throw MailboxError.unavailable
     }
 
     public func leaveTheirOpenDrop(_ drop: PairLink, in pairs: Pairs) throws {
@@ -56,6 +59,7 @@ extension InMemoryMailbox: OpenDropMailbox {
     }
 
     private func failIfAskedToOnThisOpenDropWrite() throws {
+        if let code = refusesOpenDropWritesWith { throw OpenInviteError.refusedByICloud(code: code) }
         guard failsNextOpenDropWrite else { return }
         failsNextOpenDropWrite = false
         throw MailboxError.unavailable
@@ -65,7 +69,13 @@ extension InMemoryMailbox: OpenDropMailbox {
 
     public func refuseOpenDrops() { refusesOpenDrops = true }
 
+    public func refuseOpenDropWrites(code: Int?) { refusesOpenDropWritesWith = code }
+
     public func failNextOpenDropWrite() { failsNextOpenDropWrite = true }
+
+    public func loseNextOpenDropWriteAnswer() { losesNextOpenDropWriteAnswer = true }
+
+    public func failNextSpace() { failsNextSpace = true }
 
     public func failNextOpenDropDelete() { failsNextOpenDropDelete = true }
 

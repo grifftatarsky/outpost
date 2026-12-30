@@ -55,6 +55,7 @@ public struct SyncPacket: Hashable, Sendable, Codable {
 
 public enum MailboxError: Error, Hashable, Sendable {
     case unavailable
+    case notSent
     case unknownPacket
     case unknownPeer
     case budgetExhausted

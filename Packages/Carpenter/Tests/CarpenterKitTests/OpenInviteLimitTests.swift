@@ -393,14 +393,13 @@ struct OpenInviteUnavailableTests {
     @Test("A mailbox with no drop refuses at making time and writes nothing")
     func aMailboxWithNoDropRefusesAtMakingTime() async throws {
         let scene = try await OpenLinkScene.make()
-        let hooked = HookedMailbox(inner: scene.mailbox)
+        let dropless = FileMailbox(directory: TestScratch.root.appending(path: "dropless-\(UUID().uuidString)"))
         let before = scene.inviter.persisted
 
         await #expect(throws: OpenInviteError.unavailable) {
-            try await scene.inviter.makeOpenInvite(in: scene.room, mode: .firstToOpen, scheme: OpenLinkScene.scheme, through: hooked)
+            try await scene.inviter.makeOpenInvite(in: scene.room, mode: .firstToOpen, scheme: OpenLinkScene.scheme, through: dropless)
         }
         #expect(scene.inviter.persisted == before)
-        #expect(await scene.mailbox.everyOpenDrop.isEmpty)
     }
 
     @Test("A refused drop writes nothing on either phone, and codes still work")
@@ -418,6 +417,38 @@ struct OpenInviteUnavailableTests {
 
         try await join(bea, into: scene.room, of: scene.inviter, through: scene.mailbox)
         #expect(scene.isIn(bea), "a refused drop stopped a code invite")
+    }
+
+    @Test("A claim iCloud refuses is said at once, and the same link works when it stops refusing")
+    func aRefusedClaimIsSaidAtOnce() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let made = try await scene.link(.firstToOpen)
+        var said: [String] = []
+        bea.openLinkTrouble = { said.append($0) }
+        await scene.mailbox.refuseOpenDropWrites(code: 12)
+
+        await #expect(throws: OpenInviteError.refusedByICloud(code: 12)) { try await scene.take(made.link, by: bea) }
+        #expect(bea.takenOpenInviteStatus(made.invite.id) == nil, "the opener was left waiting on a claim nobody can read")
+        #expect(said == ["the claim was refused, so the link was let go (refusedByICloud(code: 12))"])
+
+        await scene.mailbox.refuseOpenDropWrites(code: nil)
+        try await scene.take(made.link, by: bea)
+        try await scene.rounds(4, [scene.inviter, bea])
+        #expect(scene.isIn(bea))
+    }
+
+    @Test("A claim lost to a bad connection is kept, and the next round writes it")
+    func aLostClaimIsWrittenAgain() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let made = try await scene.link(.firstToOpen)
+        await scene.mailbox.failNextOpenDropWrite()
+
+        try await scene.take(made.link, by: bea)
+        #expect(bea.takenOpenInviteStatus(made.invite.id) == .waiting)
+        try await scene.rounds(5, [bea, scene.inviter])
+        #expect(scene.isIn(bea))
     }
 }
 

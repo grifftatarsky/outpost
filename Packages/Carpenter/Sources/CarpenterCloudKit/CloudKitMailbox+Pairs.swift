@@ -40,6 +40,9 @@ extension CloudKitMailbox {
         guard let code = await codeZone(linkedBy: url) else {
             return try await space(for: peer, naming: reader, in: pairs)
         }
+        if let claimed = await index.hint(of: code), claimed != hint {
+            return try await space(for: peer, naming: reader, in: pairs)
+        }
         if let existing = await index.mineFor(hint), existing != code {
             guard await isRead(existing) else {
                 try await drop(existing)

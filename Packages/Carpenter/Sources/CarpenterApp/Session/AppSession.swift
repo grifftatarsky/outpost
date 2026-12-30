@@ -148,6 +148,7 @@ public final class AppSession {
     @ObservationIgnored var cachedLinksHeard: [ParticipantID: [PairLink]]?
     @ObservationIgnored var pairingUp: Task<Void, Never>?
     @ObservationIgnored var settlingOpenInvites: Task<Void, Never>?
+    @ObservationIgnored public var openLinkTrouble: ((String) -> Void)?
     @ObservationIgnored var addressBook = AddressBook()
     @ObservationIgnored var addressBookLoaded = false
     @ObservationIgnored var addressBookWriting: Task<Bool, Never>?
@@ -226,6 +227,7 @@ public final class AppSession {
     var pendingRecipients: [PacketID: Set<RecipientTag>]?
 
     public internal(set) var metSomebodyNew = false
+    public internal(set) var letSomebodyIn = false
     var attachmentRetryAfter: [AttachmentID: Date] = [:]
     var attachmentAcknowledgementsOwed: [AttachmentID: OwedPhotoReceipt] = [:]
     var uploading: Set<AttachmentID> = []

@@ -228,6 +228,8 @@ public actor PairIndex {
         return try await task.value
     }
 
+    func hint(of zone: CKRecordZone.ID) -> PairHint? { mine[zone]?.hint }
+
     func mineFor(_ hint: PairHint) -> CKRecordZone.ID? {
         mine.filter { $0.value.hint == hint }.map(\.key).min { $0.zoneName < $1.zoneName }
     }

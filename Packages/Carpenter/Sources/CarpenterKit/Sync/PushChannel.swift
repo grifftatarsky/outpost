@@ -7,11 +7,14 @@ public enum PushChannel: String, CaseIterable, Sendable {
 
     case ring
 
+    case openDrop
+
     public var subscriptionID: String {
         switch self {
         case .deviceFeed: "outpost.sibling-feed.v1"
         case .inbox: "outpost.inbox.v3"
         case .ring: "outpost.ring.v1"
+        case .openDrop: "outpost.open-drop.v1"
         }
     }
 
@@ -20,6 +23,7 @@ public enum PushChannel: String, CaseIterable, Sendable {
         case .deviceFeed: "SiblingFeed"
         case .inbox: "SyncPacket"
         case .ring: PairWire.ringType
+        case .openDrop: OpenDropWire.recordType
         }
     }
 

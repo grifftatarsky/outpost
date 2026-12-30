@@ -266,9 +266,11 @@ extension AppSession {
         }
     }
 
-    func codeWasUsed(by inviter: ParticipantID) {
-        guard let used = persisted.codeLink else { return }
-        persisted.codeClaims.append(CodeClaim(url: used.link.url, peer: inviter))
+    func codeWasUsed(by inviter: ParticipantID, offering offered: PairLink? = nil) {
+        guard let used = offered?.url ?? persisted.codeLink?.link.url else { return }
+        let claim = CodeClaim(url: used, peer: inviter)
+        if !persisted.codeClaims.contains(claim) { persisted.codeClaims.append(claim) }
+        guard persisted.codeLink?.link.url == used else { return }
         persisted.codeLink = nil
         codeForSharing = ""
     }

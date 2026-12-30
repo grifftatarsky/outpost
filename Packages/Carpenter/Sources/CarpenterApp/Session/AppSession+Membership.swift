@@ -148,7 +148,9 @@ extension AppSession {
         return codeForSharing
     }
 
-    public func identityCode() -> String {
+    public func identityCode() -> String { identityCode(offering: persisted.codeLink) }
+
+    func identityCode(offering space: SignedPairLink?) -> String {
         guard let keys = enrolment?.identity.publicKeys else { return "" }
 
         let nonce = JoinCommitment.nonce()
@@ -156,7 +158,7 @@ extension AppSession {
         remember(nonce, opening: commitment)
 
         let code = JoinerCode(
-            keys: keys, commitment: commitment, requires: phraseLengthThisMemberRequires, pair: persisted.codeLink)
+            keys: keys, commitment: commitment, requires: phraseLengthThisMemberRequires, pair: space)
         return (try? code.encoded()) ?? ""
     }
 
@@ -231,9 +233,11 @@ extension AppSession {
         }
     }
 
-    func takeOffer(_ link: PairLink?, from inviter: ParticipantID, answering commitment: Data) {
+    func takeOffer(
+        _ link: PairLink?, from inviter: ParticipantID, answering commitment: Data, offering offered: PairLink? = nil
+    ) {
         if let link { take(link, from: inviter) }
-        if nonce(opening: commitment) != nil { codeWasUsed(by: inviter) }
+        if nonce(opening: commitment) != nil { codeWasUsed(by: inviter, offering: offered) }
     }
 
     public func inspect(inviteCode: String) -> Invite? {
@@ -246,6 +250,11 @@ extension AppSession {
 
     @discardableResult
     public func redeem(inviteCode: String) async throws -> Invite {
+        try await redeem(inviteCode: inviteCode, offering: nil)
+    }
+
+    @discardableResult
+    func redeem(inviteCode: String, offering offered: PairLink?) async throws -> Invite {
         guard let invite = inspect(inviteCode: inviteCode) else {
             throw MembershipError.malformedInvite
         }
@@ -257,7 +266,7 @@ extension AppSession {
         try await accept(invite.attestation, from: invite.attestation.inviterKeys)
         takeOffer(
             invite.verifiedPair, from: invite.attestation.inviterKeys.participantID,
-            answering: invite.attestation.joinerCommitment)
+            answering: invite.attestation.joinerCommitment, offering: offered)
         if let opening = invite.verifiedOpening, nonce(opening: invite.attestation.joinerCommitment) == nil {
             remember(opening, opening: invite.attestation.joinerCommitment)
         }
@@ -440,6 +449,7 @@ extension AppSession {
     }
 
     func relayJoinConfirmations(_ confirmations: [JoinConfirmedBody]) async {
+        update(\.letSomebodyIn, to: false)
         guard let me = enrolment?.identity.id, !confirmations.isEmpty else { return }
 
         let projected = projection
@@ -465,6 +475,7 @@ extension AppSession {
             }
         }
 
+        update(\.letSomebodyIn, to: !owed.isEmpty)
         for (room, body) in owed {
             do {
                 try await append(try Payload.joinConfirmed(body), to: room)

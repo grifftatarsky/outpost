@@ -32,6 +32,8 @@ public actor HookedMailbox: Mailbox, MediaMailbox {
     public private(set) var calls: [Made] = []
     private var duringPut: (@Sendable () async -> Void)?
     private var duringFetch: (@Sendable () async -> Void)?
+    private var duringSpace: (peer: ParticipantID, work: @Sendable () async -> Void)?
+    private var afterAnswer: (@Sendable () async -> Void)?
     private var steps: [Int: @Sendable () async -> Void] = [:]
     private var planned: [Planned] = []
     private var silentAfter: Int?
@@ -52,6 +54,8 @@ public actor HookedMailbox: Mailbox, MediaMailbox {
 
     public func onPut(_ work: @escaping @Sendable () async -> Void) { duringPut = work }
     public func onFetch(_ work: @escaping @Sendable () async -> Void) { duringFetch = work }
+    public func onSpace(for peer: ParticipantID, _ work: @escaping @Sendable () async -> Void) { duringSpace = (peer, work) }
+    public func onAnswerWritten(_ work: @escaping @Sendable () async -> Void) { afterAnswer = work }
     public func refuse(_ failure: MailboxFailure) { refusal = failure }
 
     public func refuseEverySave(_ failure: MailboxFailure, deletesToo: Bool = true) {
@@ -189,6 +193,10 @@ public actor HookedMailbox: Mailbox, MediaMailbox {
 
     public func space(for peer: ParticipantID, naming account: String?, in pairs: Pairs) async throws -> URL {
         let lands = try await pass(.space, peer)
+        if let duringSpace, duringSpace.peer == peer {
+            self.duringSpace = nil
+            await duringSpace.work()
+        }
         if let savesRefused, try await savesASpace(for: peer, naming: account, in: pairs) {
             throw savesRefused.failure
         }
@@ -321,5 +329,44 @@ public actor HookedMailbox: Mailbox, MediaMailbox {
     public func delete(copies: Set<PhotoCopyName>, in pairs: Pairs) async throws {
         let lands = try await pass(.delete)
         try await landed({ await inner.delete(copies: copies, in: pairs) }, failing: lands)
+    }
+}
+
+extension HookedMailbox: OpenDropMailbox {
+    public func makeOpenDrop(for invite: UUID, in pairs: Pairs) async throws -> PairLink {
+        try await inner.makeOpenDrop(for: invite, in: pairs)
+    }
+
+    public func ownOpenDrops(in pairs: Pairs) async throws -> [OpenDropSummary] { await inner.ownOpenDrops(in: pairs) }
+
+    public func readOwnOpenDrop(_ invite: UUID, in pairs: Pairs) async throws -> [OpenDropNote] {
+        try await inner.readOwnOpenDrop(invite, in: pairs)
+    }
+
+    public func writeOwnOpenDrop(_ note: OpenDropNote, to invite: UUID, in pairs: Pairs) async throws {
+        try await inner.writeOwnOpenDrop(note, to: invite, in: pairs)
+        guard let work = afterAnswer else { return }
+        afterAnswer = nil
+        await work()
+    }
+
+    public func sweepOwnOpenDrop(_ invite: UUID, removing names: Set<String>, in pairs: Pairs) async throws {
+        try await inner.sweepOwnOpenDrop(invite, removing: names, in: pairs)
+    }
+
+    public func deleteOwnOpenDrop(_ invite: UUID, in pairs: Pairs) async throws {
+        try await inner.deleteOwnOpenDrop(invite, in: pairs)
+    }
+
+    public func readTheirOpenDrop(_ drop: PairLink, in pairs: Pairs) async throws -> [OpenDropNote] {
+        try await inner.readTheirOpenDrop(drop, in: pairs)
+    }
+
+    public func writeTheirOpenDrop(_ note: OpenDropNote, to drop: PairLink, in pairs: Pairs) async throws {
+        try await inner.writeTheirOpenDrop(note, to: drop, in: pairs)
+    }
+
+    public func leaveTheirOpenDrop(_ drop: PairLink, in pairs: Pairs) async throws {
+        try await inner.leaveTheirOpenDrop(drop, in: pairs)
     }
 }

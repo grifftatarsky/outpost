@@ -90,7 +90,8 @@ public actor CloudKitEntrySync: EntrySync, AccountRegistry {
     private static let subscriptionID = PushChannel.deviceFeed.subscriptionID
 
     static func subscriptionsToSweep(from standing: [CKSubscription.ID]) -> [CKSubscription.ID] {
-        standing.filter { $0 != subscriptionID && PushChannel.of(subscriptionID: $0) != nil }
+        let kept = [subscriptionID, PushChannel.openDrop.subscriptionID]
+        return standing.filter { !kept.contains($0) && PushChannel.of(subscriptionID: $0) != nil }
     }
 
     private func reportSubscription() async {

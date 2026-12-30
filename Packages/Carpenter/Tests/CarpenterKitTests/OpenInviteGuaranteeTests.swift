@@ -172,8 +172,120 @@ struct OpenInviteGuaranteeTests {
         #expect(!scene.payloadTypes().contains(.joinRequest))
 
         try await scene.rounds(6, [scene.inviter, bea])
-        #expect(!scene.isIn(bea))
-        #expect(scene.inviter.openInviteStatus(made.invite.id) == .ended)
+        #expect(scene.isIn(bea), "the claim was dropped once the spent mark could be saved")
+    }
+
+    @Test("A connection lost while answering is tried again, for the same person and nobody else", arguments: [OpenInvite.Mode.firstToOpen, .compareFirst])
+    func anAnswerCutShortIsTriedAgain(_ mode: OpenInvite.Mode) async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let cal = try await scene.person("Cal")
+        let made = try await scene.link(mode)
+        try await scene.take(made.link, by: bea)
+
+        await scene.mailbox.failNextSpace()
+        try await scene.inviter.sync(through: scene.mailbox)
+        #expect(scene.inviter.made(made.invite.id)?.stage == .spent, "precondition: the answer was not made")
+        #expect(scene.inviter.made(made.invite.id)?.issued == nil)
+        #expect(!scene.payloadTypes().contains(.joinRequest), "a join request was left behind by an answer nobody got")
+
+        let restarted = await scene.restartInviter()
+        try await scene.take(made.link, by: cal)
+        try await scene.rounds(10, [restarted, bea, cal], matching: made.invite.id)
+
+        #expect(scene.isIn(bea))
+        #expect(!scene.isIn(cal), "a second person got in")
+        #expect(scene.payloadTypes().count(where: { $0 == .joinRequest }) == 1)
+    }
+
+    @Test("A reply that landed counts, even when iCloud's word that it did was lost")
+    func aReplyWhoseAnswerWasLostStillCounts() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let made = try await scene.link(.firstToOpen)
+        try await scene.take(made.link, by: bea)
+        try await scene.inviter.sync(through: scene.mailbox)
+
+        await scene.mailbox.loseNextOpenDropWriteAnswer()
+        try await bea.sync(through: scene.mailbox)
+        #expect(bea.taken(made.invite.id)?.stage == .answered, "precondition: the reply looked lost")
+        try await scene.inviter.sync(through: scene.mailbox)
+        #expect(!(await scene.dropExists(made.invite.id)), "precondition: the reply was read")
+
+        try await scene.rounds(8, [bea, scene.inviter])
+        #expect(scene.isIn(bea))
+        #expect(bea.takenOpenInviteStatus(made.invite.id) == .joined)
+    }
+
+    @Test("Opening two links from the same person, answered a round apart, still lets them in")
+    func twoLinksFromOnePersonLetThemIn() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let first = try await scene.link(.firstToOpen)
+        let second = try await scene.link(.firstToOpen)
+        try await scene.take(first.link, by: bea)
+        try await scene.take(second.link, by: bea)
+
+        await scene.mailbox.failNextOpenDropWrite()
+        try await scene.rounds(10, [scene.inviter, bea])
+
+        #expect(scene.isIn(bea))
+        #expect(bea.rooms.contains { $0.id == scene.room }, "let in, but the room never reached them")
+        #expect(!(await scene.dropExists(first.invite.id)))
+        #expect(!(await scene.dropExists(second.invite.id)))
+    }
+
+    @Test("Links from two people, opened in any order, each offer a space of their own and both let them in")
+    func linksFromTwoPeopleBothLetThemIn() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let cal = try await scene.person("Cal")
+        let calsRoom = try await cal.createRoom(named: "Garden")
+        let first = try await scene.link(.firstToOpen)
+        let second = try await scene.link(.firstToOpen, by: cal, in: calsRoom)
+        let third = try await scene.link(.firstToOpen)
+        for made in [first, second, third] { try await scene.take(made.link, by: bea) }
+
+        let offered = try [first, second, third].map {
+            try #require(bea.taken($0.invite.id)?.claim.code.verifiedPair).url
+        }
+        #expect(offered[0] != offered[1], "two people were offered one space")
+        #expect(offered[0] == offered[2], "one person was offered two spaces")
+
+        try await scene.rounds(10, [scene.inviter, cal, bea])
+        #expect(scene.isIn(bea))
+        #expect(cal.roster(of: calsRoom).members.contains(bea.me))
+        #expect(Set(bea.rooms.map(\.id)).isSuperset(of: [scene.room, calsRoom]))
+    }
+
+    @Test("The app is told a link is under way from the claim to the join, and that somebody was let in")
+    func theAppIsToldWhenToLookAgain() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let made = try await scene.link(.firstToOpen)
+        #expect(!scene.inviter.anOpenLinkIsUnderWay, "nobody has opened it")
+        try await scene.take(made.link, by: bea)
+        #expect(!bea.anOpenLinkIsUnderWay, "it is the other phone's turn")
+        #expect(bea.awaitsAnOpenLink)
+
+        var letIn = 0
+        try await scene.inviter.sync(through: scene.mailbox)
+        #expect(scene.inviter.anOpenLinkIsUnderWay)
+        for _ in 0..<8 {
+            try await bea.sync(through: scene.mailbox)
+            try await scene.inviter.sync(through: scene.mailbox)
+            if scene.inviter.letSomebodyIn { letIn += 1 }
+        }
+        #expect(letIn == 1)
+        #expect(scene.isIn(bea))
+        #expect(!scene.inviter.anOpenLinkIsUnderWay)
+        #expect(!bea.anOpenLinkIsUnderWay)
+
+        try await scene.inviter.remove(bea.me, from: scene.room)
+        try await scene.rounds(3, [scene.inviter, bea])
+        #expect(!scene.inviter.anOpenLinkIsUnderWay, "removing them made a finished link look unfinished")
+        #expect(!bea.anOpenLinkIsUnderWay)
+        #expect(!bea.awaitsAnOpenLink)
     }
 
     // MARK: 3, a plain link is a bearer token
@@ -399,6 +511,49 @@ struct OpenInviteGuaranteeTests {
         #expect(!scene.isIn(bea), "the opener got in after a rescind that failed once and was tried again")
         #expect(scene.inviter.roster(of: scene.room).wasRescinded(bea.me))
         #expect(!(await scene.dropExists(made.invite.id)))
+    }
+
+    @Test("A rescind that lands while the link is being answered stays, even when the zone delete fails", arguments: [true, false])
+    func aRescindWhileAnsweringStays(_ beforeTheRequest: Bool) async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let made = try await scene.link(.firstToOpen)
+        try await scene.take(made.link, by: bea)
+        let hooked = HookedMailbox(inner: scene.mailbox)
+        let inviter = scene.inviter
+        let rescind: @Sendable () async -> Void = {
+            await scene.mailbox.failNextOpenDropDelete()
+            try? await inviter.rescindOpenInvite(made.invite.id, through: hooked)
+        }
+        if beforeTheRequest {
+            await hooked.onSpace(for: bea.me, rescind)
+        } else {
+            await hooked.onAnswerWritten(rescind)
+        }
+        try await inviter.sync(through: hooked)
+
+        #expect(inviter.openInviteStatus(made.invite.id) == .rescinded, "the answer erased the rescind")
+        try await scene.rounds(6, [bea, inviter])
+        #expect(!scene.isIn(bea))
+        #expect(bea.takenOpenInviteStatus(made.invite.id) == .gone)
+    }
+
+    @Test("A reply that never landed is not counted as read when the link is rescinded")
+    func aReplyThatNeverLandedIsNotCountedAsRead() async throws {
+        let scene = try await OpenLinkScene.make()
+        let bea = try await scene.person("Bea")
+        let made = try await scene.link(.firstToOpen)
+        try await scene.take(made.link, by: bea)
+        try await scene.inviter.sync(through: scene.mailbox)
+
+        await scene.mailbox.refuseOpenDropWrites(code: 15)
+        try await bea.sync(through: scene.mailbox)
+        #expect(bea.taken(made.invite.id)?.stage == .answered, "precondition: the reply was refused")
+        await scene.mailbox.refuseOpenDropWrites(code: nil)
+        try await scene.inviter.rescindOpenInvite(made.invite.id, through: scene.mailbox)
+
+        try await scene.rounds(3, [bea, scene.inviter])
+        #expect(bea.takenOpenInviteStatus(made.invite.id) == .gone)
     }
 
     @Test("A request that lands after a rescind is taken back before any confirmation is relayed")

@@ -37,7 +37,7 @@ suite runs under `swift test`; a `Live` or `CloudKit` suite needs the rig.
 | # | Guarantee | Tests that try to break it |
 |---|---|---|
 | 1 | **One joiner per link.** At most one person joins through a link, however many open it: only the making device answers, it saves the spent mark before it answers, and later claims get no answer. | `OpenInviteGuaranteeTests.threePeopleOpenOneLinkAndOneJoins`, `aCopiedLinkOpenedTwiceAdmitsOnePerson`, `theInvitersOtherDeviceAnswersNoClaim` (M56) |
-| 2 | **Restart safe.** A crash or restart of the making device does not let a second person in: the spent mark is stored before the attestation exists, so a crash between the two leaves the link dead, not open. | `OpenInviteGuaranteeTests.aRestartAfterTheSpendIsSavedAdmitsNobodyElse`, `aRestartAfterIssuingWritesTheSameAnswer`, `aSaveThatFailsAnswersNothing` (M56) |
+| 2 | **Restart safe.** A crash or restart of the making device does not let a second person in: the spent mark, with the claim it was spent on, is stored before the attestation exists, so after a crash only that claim can be answered. (Approved as "leaves the link dead, not open". Answering the same claim after all is PROPOSED 2026-12-29: one dropped connection was costing the link.) | `OpenInviteGuaranteeTests.aRestartAfterTheSpendIsSavedAdmitsNobodyElse`, `anAnswerCutShortIsTriedAgain`, `aRestartAfterIssuingWritesTheSameAnswer`, `aSaveThatFailsAnswersNothing` (M56) |
 | 3 | **The plain link is a bearer token.** Whoever opens a Send a Link first joins in place of the intended person; nothing ties it to a person. | `OpenInviteGuaranteeTests.whoeverOpensAPlainLinkFirstJoins` (M56) |
 | 4 | **A secure link needs both matches.** Nobody joins through a Send a Secure Link unless both phones showed the same phrase and both people pressed They Match. A mismatch on either side kills the link. | `OpenInviteGuaranteeTests.nobodyJoinsUntilBothPressMatch`, `theOpenerMayMatchFirst`, `bothPhonesShowTheSamePhrase`, `eitherRefusalLeavesTheLinkSpentAndNobodyIn` (M56) |
 | 5 | **The compare cannot be steered.** Somebody who intercepted the link, or swapped its contents, cannot pass the compare: the phrase covers both people's keys and a nonce committed before the inviter signed. They can still burn the link by opening it first. | `OpenInviteValueTests.aReplyWhoseNonceDoesNotOpenTheCommitmentGivesNoPhrase`, `changingAnyFieldOfTheLinkBreaksItsSignature`, `aSecretThatIsNotTheClaimKeysFailsVerification` (M35); `anInterceptorsPhraseIsNotTheIntendedPersons`, `aReplyWithAnotherNonceIsIgnored` (M56) |
@@ -144,9 +144,10 @@ refused before the link's end. It does this before any confirmation is relayed, 
 the roster shows the invitation closed; that also covers a join request that lands after a rescind,
 or a take-back that failed once. After what is owed, one settle at a time:
 
-1. The making device, for each link it made: a drop it did not delete itself is gone, so the link is
-   ended (past its end) or rescinded (before it), and an invitation it issued that has not let anybody
-   in is taken back. Past the end, it ends the link and deletes the drop. Once the person is in, it
+1. The making device, for each link it made: a drop that answers `gone` when read, and that it did not
+   delete itself, means the link was rescinded elsewhere, and an invitation it issued that has not let
+   anybody in is taken back. A drop only missing from the list is read before it is believed gone. Past
+   the end, it ends the link and deletes the drop. Once the person is in, it
    deletes the drop.
 2. Otherwise it reads the drop, every record in it: one with a field missing, of another type or
    extra comes back with no kind and its whole stored size. More than 20 records or more than 262,144
@@ -156,8 +157,9 @@ or a take-back that failed once. After what is owed, one settle at a time:
    own or a member's); once spent, only the taken claim's note and its own answer, each at most 4,096
    bytes. Everything else goes in one sweep.
 3. While waiting, it spends the link on the kept claim whose name sorts first, and saves that before
-   anything else. From spent, it issues today's invitation (a plain link appends the join request at
-   once; a secure link signs and appends nothing), saves it, writes the answer, and saves `answered`.
+   anything else. From spent, it makes the pair space first and then issues today's invitation (a plain
+   link appends the join request at once; a secure link signs and appends nothing), so a connection that
+   drops leaves no join request behind and the next round answers the same claim. It saves the invitation, writes the answer, and saves `answered`.
    From answered, a reply signed by the claim's code keys means the answer was read: it saves that,
    then deletes the drop. In a secure link the reply's nonce must open the commitment, or the reply is
    ignored.
@@ -167,15 +169,18 @@ or a take-back that failed once. After what is owed, one settle at a time:
    (`gone`). An answer is taken only if it names this member, is signed with the link's keys, is for
    the link's room, answers this claim's code and ends no later than the link. Then it writes the
    reply over its own claim, leaves the drop, and in a plain link takes the invitation with today's
-   `redeem`. A claim somebody deleted is written again, but only while the drop holds no answer: once
+   `redeem`. It saves that it is replying before it does: if the drop is then gone, the reply was read. An
+   answer from iCloud that proves the reply was not stored, or no connection at all, clears that mark. A claim somebody deleted is written again, but only while the drop holds no answer: once
    any answer is there the link is spent, and an opener who lost waits for the drop to go (`gone`)
    rather than write its claim again every round.
 
 **Taken by Claude while building, PROPOSED.** Each is a default, not a constraint.
 
-- A spent mark that cannot be saved leaves the link dead, the same as a restart between the spend and
-  the answer. The other way puts the link back to waiting in memory, so a disk that failed once does
-  not cost the link; it was not taken because one rule is easier to show safe than two.
+- Each person whose link is opened is offered a pair space of their own, and the same one for a second link of theirs.
+- A rescind that lands while the link is being answered stays: the stage is read again after each wait, and an
+  invitation already issued is taken back.
+- A spent mark that cannot be saved is saved again before anything is answered, on the next round.
+  Nothing is answered until it is on disk, so a second claim still never is.
 - Closing a link before its end (rescind, a drop gone, the trip wire, a dead link) takes back an
   invitation the room shows as open whose joiner and commitment are the taken claim's, even when the
   device lost the copy it issued. A link that simply ends writes nothing: the invitation lapses at the

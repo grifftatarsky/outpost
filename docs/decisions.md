@@ -3826,14 +3826,17 @@ its live suites written (M57). None of those suites has run, so nothing has run 
 
 <!-- COPY BEGIN a1d71778 [NEEDS HUMAN REVIEW] -->
 
-### An open link that cannot keep its spent mark is dead, and closing one early takes back what it issued
+### An open link answers the claim it was spent on until it gets through, and closing one early takes back what it issued
 
-**PROPOSED 2026-12-21 by Claude** — a default, not a constraint. He has not ruled on this.
+**PROPOSED 2026-12-21 by Claude, the first point changed 2026-12-29** — a default, not a constraint. He has not ruled on this.
 
 What was chosen, while building the session for open links:
 
-- A spent mark that cannot be written to disk ends the link, exactly as a restart between the spend
-  and the answer does (which the approved design rules dead). Nothing is answered.
+- A spent mark is saved with the claim it was spent on, before anything is answered. A connection lost,
+  a write refused or a restart after that is tried again on the next round, for that claim alone. The
+  approved design ended the link there instead; answering takes about ten iCloud requests, so one
+  dropped connection cost the link and told the opener somebody else had it. A claim the room's rules
+  refuse still ends the link.
 - A link closed before its end (rescinded on any device, its drop found gone, the trip wire, a dead
   link) takes back the invitation it issued if the room still shows it open and its joiner is not in,
   finding it by the taken claim's joiner and commitment. A link that reaches its end writes nothing:
@@ -3841,11 +3844,11 @@ What was chosen, while building the session for open links:
 - The opener keeps its signed claim, not the link's secret; the making device keeps the secret, and
   shows the link again only while it is waiting.
 
-**Cost:** a disk that fails once while spending costs the inviter the link, and they make another. A
+**Cost:** a link whose answer keeps failing stays spent until its day ends. A
 rescind adds an `invitationRescinded` entry to the room, as rescinding a code invite does.
 
-**What would change it:** Griff choosing to keep a link alive after a failed write, which means
-putting the stage back in memory and showing that a second claim can never be answered after it.
+**What would change it:** a way for a second claim to be answered after the first was saved.
+`anAnswerCutShortIsTriedAgain` and `aRestartAfterTheSpendIsSavedAdmitsNobodyElse` look for one.
 Details and tests are in [the design](designs/open-invite.md#the-session-as-built-m56).
 
 <!-- COPY END a1d71778 -->

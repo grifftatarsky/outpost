@@ -22,6 +22,7 @@ struct OpenInviteMade: Codable, Equatable, Sendable {
     var code: JoinerCode?
     var issued: Invite?
     var opening: Data?
+    var letIn: Bool?
 
     init(invite: OpenInvite, secret: Data, stage: Stage = .waiting) {
         self.invite = invite
@@ -45,6 +46,8 @@ struct OpenInviteTaken: Codable, Equatable, Sendable {
     var claim: OpenClaim
     var answer: Invite?
     var stage: Stage
+    var triedToReply: Bool?
+    var gotIn: Bool?
 
     init(invite: OpenInvite, claim: OpenClaim, stage: Stage = .claimed) {
         self.invite = invite

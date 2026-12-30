@@ -31,10 +31,10 @@ struct TheDeviceFeedSweepsOnlyItsOwnSubscriptionsTests {
                 == [PushChannel.inbox.subscriptionID, PushChannel.ring.subscriptionID])
     }
 
-    @Test("The device feed's own subscription is never swept")
-    func feedStays() {
-        #expect(
-            CloudKitEntrySync.subscriptionsToSweep(from: [PushChannel.deviceFeed.subscriptionID])
-                .isEmpty)
+    @Test("The device feed's own subscription, and the one that hears a link being opened, are never swept", arguments: [
+        PushChannel.deviceFeed, .openDrop,
+    ])
+    func ownStays(_ channel: PushChannel) {
+        #expect(CloudKitEntrySync.subscriptionsToSweep(from: [channel.subscriptionID]).isEmpty)
     }
 }

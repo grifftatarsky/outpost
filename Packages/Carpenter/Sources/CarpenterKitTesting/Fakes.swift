@@ -162,7 +162,10 @@ public actor InMemoryMailbox: Mailbox, MediaMailbox {
     private var store = LocalPairStore()
     var openDrops = LocalDropStore()
     var refusesOpenDrops = false
+    var refusesOpenDropWritesWith: Int?
     var failsNextOpenDropWrite = false
+    var losesNextOpenDropWriteAnswer = false
+    var failsNextSpace = false
     var failsNextOpenDropDelete = false
     private var pendingFailure: MailboxError?
     private var packetFailures: [Int: MailboxError] = [:]
@@ -251,7 +254,11 @@ public actor InMemoryMailbox: Mailbox, MediaMailbox {
     }
 
     public func space(for peer: ParticipantID, naming account: String?, in pairs: Pairs) throws -> URL {
-        try store.space(for: peer, naming: account, in: pairs, as: seat(pairs))
+        if failsNextSpace {
+            failsNextSpace = false
+            throw MailboxError.unavailable
+        }
+        return try store.space(for: peer, naming: account, in: pairs, as: seat(pairs))
     }
 
     public func spaceForACode(in pairs: Pairs) -> URL { store.spaceForACode(in: pairs, as: seat(pairs)) }

@@ -7,6 +7,7 @@ public enum OpenInviteError: Error, Hashable, Sendable {
     case badReply
     case tooLarge(bytes: Int, ceiling: Int)
     case unavailable
+    case refusedByICloud(code: Int)
     case tooManyLive
     case notReady
     case yourOwnLink
