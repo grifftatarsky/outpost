@@ -39,7 +39,7 @@ suite runs under `swift test`; a `Live` or `CloudKit` suite needs the rig.
 | 1 | **One joiner per link.** At most one person joins through a link, however many open it: only the making device answers, it saves the spent mark before it answers, and later claims get no answer. | `OpenInviteGuaranteeTests.threePeopleOpenOneLinkAndOneJoins`, `aCopiedLinkOpenedTwiceAdmitsOnePerson`, `theInvitersOtherDeviceAnswersNoClaim` (M56) |
 | 2 | **Restart safe.** A crash or restart of the making device does not let a second person in: the spent mark, with the claim it was spent on, is stored before the attestation exists, so after a crash only that claim can be answered. (Approved as "leaves the link dead, not open". Answering the same claim after all is PROPOSED 2026-12-29: one dropped connection was costing the link.) | `OpenInviteGuaranteeTests.aRestartAfterTheSpendIsSavedAdmitsNobodyElse`, `anAnswerCutShortIsTriedAgain`, `aRestartAfterIssuingWritesTheSameAnswer`, `aSaveThatFailsAnswersNothing` (M56) |
 | 3 | **The plain link is a bearer token.** Whoever opens a Send a Link first joins in place of the intended person; nothing ties it to a person. | `OpenInviteGuaranteeTests.whoeverOpensAPlainLinkFirstJoins` (M56) |
-| 4 | **A secure link needs both matches.** Nobody joins through a Send a Secure Link unless both phones showed the same phrase and both people pressed They Match. A mismatch on either side kills the link. | `OpenInviteGuaranteeTests.nobodyJoinsUntilBothPressMatch`, `theOpenerMayMatchFirst`, `bothPhonesShowTheSamePhrase`, `eitherRefusalLeavesTheLinkSpentAndNobodyIn` (M56) |
+| 4 | **A secure link needs both matches.** Nobody joins through a Send a Secure Link unless both phones showed the same phrase and both people pressed They Match. A mismatch on either side kills the link. | `OpenInviteGuaranteeTests.nobodyJoinsUntilBothPressMatch`, `theOpenerMayMatchFirst`, `bothPhonesShowTheSamePhrase`, `eitherRefusalLeavesTheLinkSpentAndNobodyIn` (M56); `OpenInviteBothAnswerTests` |
 | 5 | **The compare cannot be steered.** Somebody who intercepted the link, or swapped its contents, cannot pass the compare: the phrase covers both people's keys and a nonce committed before the inviter signed. They can still burn the link by opening it first. | `OpenInviteValueTests.aReplyWhoseNonceDoesNotOpenTheCommitmentGivesNoPhrase`, `changingAnyFieldOfTheLinkBreaksItsSignature`, `aSecretThatIsNotTheClaimKeysFailsVerification` (M35); `anInterceptorsPhraseIsNotTheIntendedPersons`, `aReplyWithAnotherNonceIsIgnored` (M56) |
 | 6 | **Rescind.** After a rescind no new opener can claim, and an opener on an older version who was already answered is stopped if the making device rescinds before their confirmation is relayed. Since 2026-12-30 the answer to a plain link lets the opener in, so there is nothing left to stop ([the decision](../decisions.md#a-plain-open-link-needs-the-inviters-phone-once)). An opener already in is in; removal is the way out. | `OpenInviteGuaranteeTests.afterARescindANewOpenerGetsNothing`, `anAnsweredOpenerIsStoppedIfTheRescindComesBeforeTheirConfirmation`, `anOpenerAlreadyInMakesRescindThrowAlreadyInTheRoom`, `aRescindThatFailsToDeleteTheZoneStillStopsTheOpener`, `aRequestThatLandsAfterARescindIsTakenBack` (M56) |
 | 7 | **One day.** Nothing joins through a link after its end: both phones refuse it, the attestation ends at the same moment, and the relay refuses a lapsed attestation. | `OpenInviteValueTests.aLinkPastItsEndIsRefused`, `aLinkClaimingMoreThanADayIsRefused`, `theAttestationLifetimeIsTheLinksEnd` (M35); `nothingJoinsAfterTheEnd`, `aMatchAfterTheEndIsRefused` (M56) |
@@ -65,7 +65,7 @@ the zone and can always delete it.
 
 | # | Limit | Tests that try to break it |
 |---|---|---|
-| L1 | **One link, one zone, one claim.** The zone is deleted as soon as the first valid claim is answered and that answer is read, at rescind, and at 24 hours, by any device of the inviter, not only the one that made it. | `OpenInviteLimitTests.theZoneGoesOnceTheAnswerIsRead`, `theZoneGoesAtRescind`, `theZoneGoesAtTheEndOnTheMaker`, `theZoneGoesAtTheEndOnADeviceThatNeverSawTheLink`, `theZoneGoesOnceTheOpenerIsIn` (M56); `CloudKitOpenDropTests.aSecondDeviceOnTheAccountDeletesTheDropAndTheFirstFindsItGone` (M57) |
+| L1 | **One link, one zone, one claim.** The zone is deleted as soon as the first valid claim is answered and that answer is read (for a secure link, once both people have answered; ruled 2026-12-30), at rescind, and at 24 hours, by any device of the inviter, not only the one that made it. | `OpenInviteLimitTests.theZoneGoesOnceTheAnswerIsRead`, `theZoneGoesAtRescind`, `theZoneGoesAtTheEndOnTheMaker`, `theZoneGoesAtTheEndOnADeviceThatNeverSawTheLink`, `theZoneGoesOnceTheOpenerIsIn` (M56); `CloudKitOpenDropTests.aSecondDeviceOnTheAccountDeletesTheDropAndTheFirstFindsItGone` (M57) |
 | L2 | **Nothing but sealed notes.** The zone never contains list data, names or pictures. A claim is one record of one type with two fixed fields, at most 16,384 bytes (4,096 before 2026-12-30), with no assets. | `OpenInviteValueTests.theLargestOrdinaryClaimSealsUnderTheCeiling`, `anAnswerAndAReplySealUnderTheCeiling`, `OpenDropFakeContractTests.d4ANoteOverTheCeilingIsRefusedBeforeAnythingIsStored` (M35); `anOrdinaryOpenerWritesOneNote`, `losersDoNotWriteTheirClaimsAgain` (M56); `CloudKitOpenDropTests.aNoteOverTheCeilingIsRefusedBeforeWriting`, `aRecordOfAnotherTypeIsDeletedUnread`, `OpenDropRecordTests.aRecordOfAnotherTypeTripsTheDrop` (M57) |
 | L3 | **A sweep on every sync round.** The inviter's device deletes every record that is not a well-formed claim or its own answer. | `OpenInviteLimitTests.everyRoundDeletesWhatIsNotAClaimOrTheMakersAnswer`, `afterTheSpendOnlyTheTakenClaimStays`, `malformedRecordsAreSwept` (M56); `OpenDropFakeContractTests.d6TheOwnerRemovesOnlyTheNotesItNames` (M35), `d11EveryRecordIsReadWhole` (M56) |
 | L4 | **A trip wire.** If a sweep finds more than 20 records or more than 262,144 bytes in the zone, the device deletes the zone; the link is dead and the inviter is told to make a new one. | `OpenInviteLimitTests.twentyOneNotesKillTheLink`, `twentyNotesDoNot`, `overTwoHundredFiftySixKilobytesKillsTheLink`, `exactlyTwoHundredFiftySixKilobytesDoesNot`, `aTrippedLinkWithAnAnswerRescindsIt`, `twentyOneMalformedRecordsKillTheLink`, `anExtraFieldCountsTowardTheBytes` (M56) |
@@ -162,7 +162,7 @@ or a take-back that failed once. After what is owed, one settle at a time:
    drops leaves no join request behind and the next round answers the same claim. It saves the invitation, writes the answer, and saves `answered`.
    From answered, a reply signed by the claim's code keys means the answer was read: it saves that,
    then deletes the drop. In a secure link the reply's nonce must open the commitment, or the reply is
-   ignored.
+   ignored, and the drop stands until both people have answered (**The compare**, below).
 4. Any device of the inviter deletes a drop whose iCloud open time is more than a day and ten minutes
    old, whether it made it or not.
 5. The opener's phone, for each link it took: a drop that is gone before an answer ends its part
@@ -199,11 +199,15 @@ the way `OpenDropNote(record:fields:storedAt:)` reads them. A fetch that names o
 never counts the rest. `OpenDropContract` rule D11 checks this through `OpenDropForger`, which the
 iCloud test store has to conform to.
 
-**For the owner.** In a secure link neither phone tells the other about They Do Not Match: the drop is
-deleted once the reply is read, as the limit says, so there is nowhere to write it. Each side learns
-the other's "no" only when the link ends. And the inviter's other devices can rescind a link, by
-deleting its drop, but cannot run its compare or show its status: the link's state lives on the
-device that made it.
+**The compare.** The answer to a secure link says `staysOpen`: its drop stands until both people have
+answered. An opener who presses They Do Not Match writes a signed reply that `refuses`, and the inviter's
+round closes the link. An inviter who presses it, or rescinds, deletes the drop, and an opener who finds
+it gone knows the link is over. After two matches the inviter's device deletes the drop once the opener's
+phone has collected everything written to it. If that is never heard, the drop goes at 24 hours. An older
+version of the app on either phone is not told of a refusal until the link ends.
+
+**For the owner.** The inviter's other devices can rescind a link, by deleting its drop, but cannot run
+its compare or show its status: the link's state lives on the device that made it.
 
 **What two tests check, exactly.** `theOpenerLearnsNoNameNoMemberAndNoContent` searches the link, the
 answer and the opener's state file for three shared names, two room names, a message and the other

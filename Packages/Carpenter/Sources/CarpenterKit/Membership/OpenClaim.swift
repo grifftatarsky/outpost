@@ -78,11 +78,13 @@ public struct OpenAnswer: Hashable, Sendable, Codable {
     public let claim: Data
     public let invite: Invite
     public let letIn: Bool?
+    public let staysOpen: Bool?
 
-    public init(claim: Data, invite: Invite, letIn: Bool? = nil) {
+    public init(claim: Data, invite: Invite, letIn: Bool? = nil, staysOpen: Bool? = nil) {
         self.claim = claim
         self.invite = invite
         self.letIn = letIn
+        self.staysOpen = staysOpen
     }
 
     public var noteName: String { Self.noteName(for: claim) }
@@ -93,38 +95,48 @@ public struct OpenAnswer: Hashable, Sendable, Codable {
 public struct OpenReply: Hashable, Sendable, Codable {
     public let claim: Data
     public let nonce: Data?
+    public let refuses: Bool?
     public let signature: Data
 
-    public init(claim: Data, nonce: Data?, signature: Data) {
+    public init(claim: Data, nonce: Data?, refuses: Bool? = nil, signature: Data) {
         self.claim = claim
         self.nonce = nonce
+        self.refuses = refuses
         self.signature = signature
     }
 
-    public static func signed(answering claim: Data, nonce: Data?, by identity: Identity) throws -> OpenReply {
-        OpenReply(
-            claim: claim, nonce: nonce, signature: try identity.sign(signingPayload(claim: claim, nonce: nonce)))
+    public static func signed(
+        answering claim: Data, nonce: Data?, refuses: Bool = false, by identity: Identity
+    ) throws -> OpenReply {
+        let refuses = refuses ? true : nil
+        return OpenReply(
+            claim: claim, nonce: nonce, refuses: refuses,
+            signature: try identity.sign(signingPayload(claim: claim, nonce: nonce, refuses: refuses)))
     }
 
-    static func signingPayload(claim: Data, nonce: Data?) -> Data {
-        CanonicalBytes.payload(domain: Domain.openReply, fields: [claim] + (nonce.map { [$0] } ?? []))
+    static func signingPayload(claim: Data, nonce: Data?, refuses: Bool? = nil) -> Data {
+        CanonicalBytes.payload(
+            domain: Domain.openReply,
+            fields: [claim] + (nonce.map { [$0] } ?? []) + (refuses == true ? [Data("refuses".utf8)] : []))
     }
 
     public var noteName: String { OpenClaim.noteName(for: claim) }
 
     public func verify(by keys: IdentityPublicKeys) throws {
-        guard (try? keys.isValidSignature(signature, for: Self.signingPayload(claim: claim, nonce: nonce))) == true
+        guard (try? keys.isValidSignature(signature, for: Self.signingPayload(claim: claim, nonce: nonce, refuses: refuses)))
+            == true
         else { throw OpenInviteError.badReply }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case claim, nonce, signature
+        case claim, nonce, refuses, signature
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(claim, forKey: .claim)
         try container.encodeIfPresent(nonce, forKey: .nonce)
+        try container.encodeIfPresent(refuses, forKey: .refuses)
         try container.encode(signature, forKey: .signature)
     }
 
@@ -132,6 +144,7 @@ public struct OpenReply: Hashable, Sendable, Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         claim = try container.decode(Data.self, forKey: .claim)
         nonce = try container.decodeIfPresent(Data.self, forKey: .nonce)
+        refuses = try container.decodeIfPresent(Bool.self, forKey: .refuses)
         signature = try container.decode(Data.self, forKey: .signature)
     }
 }

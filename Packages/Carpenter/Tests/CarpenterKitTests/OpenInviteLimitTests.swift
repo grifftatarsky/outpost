@@ -9,11 +9,11 @@ import Testing
 struct OpenInviteLimitTests {
     // MARK: L1, the zone is deleted at each of its times
 
-    @Test("The zone goes once the answer is read", arguments: [OpenInvite.Mode.firstToOpen, .compareFirst])
-    func theZoneGoesOnceTheAnswerIsRead(_ mode: OpenInvite.Mode) async throws {
+    @Test("The zone goes once the answer to a plain link is read")
+    func theZoneGoesOnceTheAnswerIsRead() async throws {
         let scene = try await OpenLinkScene.make()
         let bea = try await scene.person("Bea")
-        let made = try await scene.link(mode)
+        let made = try await scene.link(.firstToOpen)
         try await scene.take(made.link, by: bea)
 
         try await scene.inviter.sync(through: scene.mailbox)
@@ -22,7 +22,7 @@ struct OpenInviteLimitTests {
         try await scene.inviter.sync(through: scene.mailbox)
 
         #expect(!(await scene.dropExists(made.invite.id)), "the zone outlived the answer being read")
-        #expect(scene.inviter.made(made.invite.id)?.stage == (mode == .firstToOpen ? .read : .comparing))
+        #expect(scene.inviter.made(made.invite.id)?.stage == .read)
     }
 
     @Test("The zone goes at rescind")

@@ -3891,6 +3891,20 @@ and one ordinary confirmation.
 **What would change it:** an identity that can sign for somebody else's join. `OpenInviteOneWakeTests` and
 `JoinConsentTests` try to break each sentence. **Not proven on iCloud**: it has run only against the in-memory drop.
 
+### A secure link's drop stands until both people have answered
+
+**RULED 2026-12-30 by Griff.** Asked whether a secure link should keep its iCloud space open until both people answer, so
+that the other phone can be told of They Do Not Match: "Fix the They Do Not Match issue", and "Wouldn't a secure link
+have to stay open?" This changes the limit he approved first, which deleted the drop as soon as the reply was read.
+
+**PROPOSED 2026-12-30 by Claude**, how it is done: a refusal by the opener is a signed reply. A refusal or a rescind by the
+inviter is the drop being gone. After two matches the drop goes once the opener's phone has collected the room, so a drop
+that is gone is never mistaken for a refusal. Nothing extra is written for a join, because every write to a drop rings
+the inviter.
+
+**Cost:** a secure link's drop can stand for the whole day if nobody answers, under the same sweep and trip wire.
+`OpenInviteBothAnswerTests` tries to break it. **Not proven on iCloud.**
+
 ### Two processes over one set of files take turns with a pen
 
 **PROPOSED 2026-12-30 by Claude** — a default, not a constraint. He has not ruled on this.

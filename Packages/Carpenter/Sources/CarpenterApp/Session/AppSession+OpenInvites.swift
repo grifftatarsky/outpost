@@ -217,7 +217,7 @@ extension AppSession {
     public func takenOpenInviteStatus(_ id: UUID) -> TakenOpenInviteStatus? {
         guard let taken = taken(id) else { return nil }
         switch taken.stage {
-        case .refused: return .refused
+        case .refused: return roomsThisMemberIsIn.contains(taken.invite.room) ? .joined : .refused
         case .gone: return .gone
         case .ended: return .ended
         case .claimed, .answered, .replied, .matched: break
@@ -453,12 +453,23 @@ extension AppSession {
         _ id: UUID, listed: Bool, through mailbox: any Mailbox, _ drops: any OpenDropMailbox, _ pairs: Pairs
     ) async {
         guard let made = made(id) else { return }
-        guard [.waiting, .spent, .answered].contains(made.stage) else {
+        let isBeingCompared = isBeingCompared(made)
+        guard isBeingCompared || [.waiting, .spent, .answered].contains(made.stage) else {
             if listed { try? await drops.deleteOwnOpenDrop(id, in: pairs) }
             return
         }
         let mayStillAnswer = clock.now < made.invite.expiresAt
-        if let joiner = made.code?.participantID, roster(of: made.invite.room).members.contains(joiner) {
+        if isBeingCompared {
+            guard mayStillAnswer else {
+                if listed { try? await drops.deleteOwnOpenDrop(id, in: pairs) }
+                return
+            }
+            if let joiner = made.code?.participantID, roster(of: made.invite.room).members.contains(joiner) {
+                guard hasCollectedEverything(joiner) else { return }
+                changeMade(id) { $0.staysOpen = nil }
+                return await finish(id, at: made.stage, drops, pairs)
+            }
+        } else if let joiner = made.code?.participantID, roster(of: made.invite.room).members.contains(joiner) {
             guard mayStillAnswer, waitsToBeRead(made) else { return await finish(id, at: .read, drops, pairs) }
         } else {
             guard mayStillAnswer else { return await close(id, as: .ended, drops, pairs) }
@@ -490,9 +501,13 @@ extension AppSession {
             guard await spend(id, onTheFirstOf: kept) else { return }
         }
         if self.made(id)?.stage == .spent { await answer(id, through: mailbox, drops, pairs) }
-        if self.made(id)?.stage == .answered {
+        if let made = self.made(id), made.stage == .answered || self.isBeingCompared(made) {
             await readReply(id, in: notes.filter { keptNames.contains($0.name) }, drops, pairs)
         }
+    }
+
+    private func isBeingCompared(_ made: OpenInviteMade) -> Bool {
+        made.staysOpen == true && [.comparing, .matched].contains(made.stage)
     }
 
     private func waitsToBeRead(_ made: OpenInviteMade) -> Bool {
@@ -584,7 +599,9 @@ extension AppSession {
         }
         guard isAnswering(id) else { return await withdrawAnswer(id, drops, pairs) }
         do {
-            let answer = OpenAnswer(claim: claim, invite: issued, letIn: isLetIn ? true : nil)
+            let staysOpen = made.invite.mode == .compareFirst ? true : nil
+            let answer = OpenAnswer(claim: claim, invite: issued, letIn: isLetIn ? true : nil, staysOpen: staysOpen)
+            changeMade(id) { $0.staysOpen = staysOpen }
             let sealed = try OpenSeal.seal(
                 try Self.noteEncoder.encode(answer), to: code.keys, invite: id, kind: OpenDropWire.answer)
             try await drops.writeOwnOpenDrop(
@@ -686,13 +703,19 @@ extension AppSession {
             reply.claim == claim, (try? reply.verify(by: code.keys)) != nil
         else { return }
 
+        if reply.refuses == true, made.invite.mode == .compareFirst {
+            return await close(id, as: .refused, drops, pairs)
+        }
+        guard made.stage == .answered else { return }
         switch made.invite.mode {
         case .firstToOpen:
             await finish(id, at: .read, drops, pairs)
         case .compareFirst:
             guard let nonce = reply.nonce, JoinCommitment.opens(nonce, attestation.joinerCommitment) else { return }
             changeMade(id) { $0.opening = nonce }
-            await finish(id, at: .comparing, drops, pairs)
+            guard made.staysOpen == true else { return await finish(id, at: .comparing, drops, pairs) }
+            changeMade(id) { $0.stage = .comparing }
+            _ = await keep("an open link that is being compared")
         }
     }
 
@@ -764,6 +787,9 @@ extension AppSession {
             try? await drops.leaveTheirOpenDrop(taken.invite.drop, in: pairs)
             return
         }
+        if taken.staysOpen == true, [.replied, .matched, .refused].contains(taken.stage) {
+            return await settleCompared(taken, drops, pairs)
+        }
         switch taken.stage {
         case .claimed, .answered:
             break
@@ -802,6 +828,7 @@ extension AppSession {
                 changeTaken(id) {
                     $0.answer = answer.invite
                     $0.isLetIn = answer.letIn
+                    $0.staysOpen = answer.staysOpen
                     $0.stage = .answered
                 }
                 guard await keep("the answer to an open link") else { return }
@@ -825,6 +852,51 @@ extension AppSession {
             }
         }
         if self.taken(id)?.stage == .answered { await reply(id, drops, pairs) }
+    }
+
+    private func settleCompared(_ taken: OpenInviteTaken, _ drops: any OpenDropMailbox, _ pairs: Pairs) async {
+        let id = taken.invite.id
+        if roomsThisMemberIsIn.contains(taken.invite.room) || clock.now >= taken.invite.expiresAt {
+            return await letGo(id, drops, pairs)
+        }
+        do {
+            if taken.stage == .refused {
+                try await write(try reply(to: taken, refuses: true), for: taken, drops, pairs)
+                return await letGo(id, drops, pairs)
+            }
+            _ = try await drops.readTheirOpenDrop(taken.invite.drop, in: pairs)
+        } catch OpenInviteError.gone {
+            changeTaken(id) {
+                $0.stage = .refused
+                $0.staysOpen = nil
+            }
+            _ = await keep("that the inviter ended an open link while it was compared")
+        } catch {
+            reportOpenLink("what the inviter said to a compared link could not be read, or a refusal not written", error)
+        }
+    }
+
+    private func letGo(_ id: UUID, _ drops: any OpenDropMailbox, _ pairs: Pairs) async {
+        guard let taken = taken(id) else { return }
+        changeTaken(id) { $0.staysOpen = nil }
+        guard await keep("an open link both people have answered") else { return }
+        try? await drops.leaveTheirOpenDrop(taken.invite.drop, in: pairs)
+    }
+
+    private func reply(to taken: OpenInviteTaken, refuses: Bool = false) throws -> OpenReply {
+        guard let identity = enrolment?.identity else { throw AppSessionError.noIdentity }
+        let nonce = taken.invite.mode == .compareFirst ? nonce(opening: taken.claim.code.commitment) : nil
+        return try OpenReply.signed(answering: taken.claim.hash, nonce: nonce, refuses: refuses, by: identity)
+    }
+
+    private func write(
+        _ reply: OpenReply, for taken: OpenInviteTaken, _ drops: any OpenDropMailbox, _ pairs: Pairs
+    ) async throws {
+        let sealed = try OpenSeal.seal(
+            try Self.noteEncoder.encode(reply), to: taken.invite.inviterKeys, invite: taken.invite.id,
+            kind: OpenDropWire.reply)
+        try await drops.writeTheirOpenDrop(
+            OpenDropNote(name: reply.noteName, kind: OpenDropWire.reply, sealed: sealed), to: taken.invite.drop, in: pairs)
     }
 
     private func comeIn(_ id: UUID, _ drops: any OpenDropMailbox, _ pairs: Pairs) async {
@@ -856,22 +928,16 @@ extension AppSession {
             invite.attestation.joinerCommitment == taken.claim.code.commitment,
             invite.attestation.expiresAt <= taken.invite.expiresAt
         else { return nil }
-        return OpenAnswer(claim: answer.claim, invite: invite, letIn: answer.letIn)
+        return OpenAnswer(claim: answer.claim, invite: invite, letIn: answer.letIn, staysOpen: answer.staysOpen)
     }
 
     private func reply(_ id: UUID, _ drops: any OpenDropMailbox, _ pairs: Pairs) async {
-        guard let identity = enrolment?.identity, let taken = taken(id) else { return }
-        let nonce = taken.invite.mode == .compareFirst ? nonce(opening: taken.claim.code.commitment) : nil
+        guard let taken = taken(id) else { return }
         let mayHaveLanded = taken.triedToReply == true
         changeTaken(id) { $0.triedToReply = true }
         guard await keep("that an open link is being replied to") else { return }
         do {
-            let reply = try OpenReply.signed(answering: taken.claim.hash, nonce: nonce, by: identity)
-            let sealed = try OpenSeal.seal(
-                try Self.noteEncoder.encode(reply), to: taken.invite.inviterKeys, invite: id, kind: OpenDropWire.reply)
-            try await drops.writeTheirOpenDrop(
-                OpenDropNote(name: reply.noteName, kind: OpenDropWire.reply, sealed: sealed), to: taken.invite.drop,
-                in: pairs)
+            try await write(try reply(to: taken), for: taken, drops, pairs)
         } catch {
             reportOpenLink("the reply was not written; the next round writes it", error)
             guard !mayHaveLanded, Self.neverLanded(error) else { return }
@@ -879,8 +945,9 @@ extension AppSession {
             _ = await keep("that an open link's reply never landed")
             return
         }
+        guard self.taken(id)?.stage == .answered else { return }
         changeTaken(id) { $0.stage = .replied }
-        guard await keep("an open link's reply") else { return }
+        guard await keep("an open link's reply"), taken.staysOpen != true else { return }
         try? await drops.leaveTheirOpenDrop(taken.invite.drop, in: pairs)
         if taken.invite.mode == .firstToOpen { await redeemTaken(id) }
     }

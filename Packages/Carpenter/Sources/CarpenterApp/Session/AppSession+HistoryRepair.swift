@@ -403,6 +403,18 @@ extension AppSession {
         return waiting
     }
 
+    func hasCollectedEverything(_ person: ParticipantID) -> Bool {
+        guard pairwiseSecret(with: person) != nil, unsentEntries().isEmpty, persisted.entriesOwed[person, default: []].isEmpty
+        else { return false }
+        let current = SyncSession.window(at: clock.now)
+        let oldest = current >= SyncSession.windowLookback ? current - SyncSession.windowLookback : 0
+        let theirs = Set(
+            secrets(with: person).flatMap { secret in (oldest...current).map { secret.recipientTag(window: $0, for: person) } })
+        return persisted.outstandingPackets.keys.allSatisfy { packet in
+            (pendingRecipients?[packet] ?? persisted.packetsWritten[packet]?.recipients)?.isDisjoint(with: theirs) ?? false
+        }
+    }
+
     func announceOrReport(_ what: String, _ write: () async throws -> Void) async {
         do {
             try await write()
